@@ -2,6 +2,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from backend.api.routes import router as commerce_router
 from backend.auth.routes import router as auth_router
 from backend.db.models import Dish, Restaurant
 from backend.db.session import get_db
@@ -17,6 +18,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(commerce_router)
 
 
 @app.get("/health")
