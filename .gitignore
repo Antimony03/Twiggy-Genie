@@ -1,0 +1,11 @@
+cat << 'EOF' > .gitignore
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+.DS_Store
+frontend/node_modules/
+frontend/dist/
+EOF
