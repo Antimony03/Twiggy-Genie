@@ -61,9 +61,13 @@ async def chat_stream(
         for tc in result["tool_trace"]:
             yield _sse("tool_call", {"tool": tc["tool"], "args": tc["args"], "ok": tc["ok"], "error_code": tc.get("error_code"), "ms": tc["ms"]})
 
-        # 2. Stream updated cart snapshot
+        # 2. Stream updated cart snapshot & locked preview card
         if result.get("cart"):
             yield _sse("cart_update", result["cart"])
+        if result.get("preview"):
+            yield _sse("preview_ready", result["preview"])
+        if result.get("recommendations"):
+            yield _sse("recommendations", {"items": result["recommendations"]})
 
         # 3. Stream placed order receipt (triggers G3 live tracker in UI)
         if result.get("order"):

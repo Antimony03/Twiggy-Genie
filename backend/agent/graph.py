@@ -371,6 +371,49 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
     last_msg = final_state["messages"][-1]
     reply_text = last_msg.content if isinstance(last_msg.content, str) else str(last_msg.content)
 
+    # Extract up to 6 interactive dish cards from the latest search_restaurants / get_menu tool call
+    recommendations = []
+    for tr in reversed(final_state["tool_trace"]):
+        if not tr.get("ok"):
+            continue
+        res_data = tr.get("result") or {}
+        if tr["tool"] == "search_restaurants" and res_data.get("restaurants"):
+            for r in res_data["restaurants"][:5]:
+                for d in (r.get("sample_dishes") or [])[:2]:
+                    recommendations.append({
+                        "dish_id": d["id"],
+                        "name": d["name"],
+                        "price": d["price"],
+                        "spice_level": d.get("spice_level", 0),
+                        "veg_type": d.get("veg_type", "veg"),
+                        "jain_friendly": d.get("jain_friendly", False),
+                        "restaurant_id": r["id"],
+                        "restaurant_name": r["name"],
+                        "eta_minutes": r.get("eta_minutes", 25),
+                        "rating": r.get("rating", 4.2),
+                    })
+                    if len(recommendations) >= 6:
+                        break
+                if len(recommendations) >= 6:
+                    break
+            break
+        if tr["tool"] == "get_menu" and res_data.get("dishes"):
+            rest = res_data.get("restaurant") or {}
+            for d in res_data["dishes"][:6]:
+                recommendations.append({
+                    "dish_id": d["id"],
+                    "name": d["name"],
+                    "price": d["price"],
+                    "spice_level": d.get("spice_level", 0),
+                    "veg_type": d.get("veg_type", "veg"),
+                    "jain_friendly": d.get("jain_friendly", False),
+                    "restaurant_id": rest.get("id", ""),
+                    "restaurant_name": rest.get("name", ""),
+                    "eta_minutes": d.get("prep_minutes", 20) + 10,
+                    "rating": d.get("rating", 4.2),
+                })
+            break
+
     preview = final_state.get("preview_result")
     awaiting_conf = bool(preview and preview.get("ok") and preview.get("confirmation_id"))
     active_cid = uuid.UUID(preview["confirmation_id"]) if awaiting_conf else None
@@ -394,6 +437,8 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
         "tool_trace": final_state["tool_trace"],
         "cart": final_state["cart"],
         "order": None,
+        "preview": preview if awaiting_conf else None,
+        "recommendations": recommendations if not awaiting_conf else [],
         "awaiting_confirmation": awaiting_conf,
         "awaiting_high_value_confirm": False,
         "tokens_in": final_state["tokens_in"],

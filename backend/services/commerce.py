@@ -104,7 +104,7 @@ def _reconcile_order_status(db: Session, order: Order) -> Order:
 # 1. SEARCH RESTAURANTS
 def search_restaurants(
     db: Session,
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | None,
     *,
     city: str | None = None,
     query: str | None = None,
@@ -116,11 +116,20 @@ def search_restaurants(
     min_rating: float | None = None,
     max_eta_min: int | None = None,
     only_open: bool = True,
-    limit: int = 10,
+    limit: int = 36,
 ) -> dict:
-    profile = _get_profile(db, user_id)
-    target_city = (city or profile.city).strip()
-    effective_diet = tighten_diet(profile.diet, diet)
+    from backend.auth.security import resolve_city
+
+    if user_id is not None:
+        profile = _get_profile(db, user_id)
+        target_city = (city or profile.city).strip()
+        effective_diet = tighten_diet(profile.diet, diet)
+        user_lat, user_lng = profile.lat, profile.lng
+        excluded_allergens = profile.allergens
+    else:
+        target_city, user_lat, user_lng = resolve_city(city or "Bengaluru")
+        effective_diet = tighten_diet("nonveg", diet)
+        excluded_allergens = []
 
     r_filters = [Restaurant.city.ilike(target_city)]
     if only_open:
@@ -138,7 +147,7 @@ def search_restaurants(
     d_filters = [
         Dish.restaurant_id.in_(r_ids),
         _dish_diet_sql_filter(effective_diet),
-        _dish_allergen_sql_filter(profile.allergens),
+        _dish_allergen_sql_filter(excluded_allergens),
     ]
     if max_price is not None:
         d_filters.append(Dish.price <= max_price)
@@ -152,13 +161,24 @@ def search_restaurants(
     for d in dishes:
         dishes_by_rest.setdefault(d.restaurant_id, []).append(d)
 
+    STOP_WORDS = {"food", "dish", "dishes", "near", "me", "in", "with", "and", "or", "a", "an", "the", "some", "something", "good", "best", "order", "find", "show"}
     q_low = query.strip().lower() if query else None
+    q_tokens = [t for t in (q_low.split() if q_low else []) if len(t) > 1 and t not in STOP_WORDS]
+
     results = []
     for r in restaurants:
         safe_dishes = dishes_by_rest.get(r.id, [])
-        if q_low:
-            rest_match = q_low in r.name.lower() or q_low in r.cuisine.lower()
-            matching_dishes = safe_dishes if rest_match else [d for d in safe_dishes if q_low in d.name.lower()]
+        if q_tokens:
+            rest_hay = f"{r.name} {r.cuisine}".lower()
+            rest_all = all(t in rest_hay for t in q_tokens)
+            if rest_all:
+                matching_dishes = safe_dishes
+            else:
+                # Prefer dishes matching all tokens (across dish + restaurant + cuisine), else any token
+                all_hits = [d for d in safe_dishes if all(t in f"{d.name} {rest_hay}".lower() for t in q_tokens)]
+                matching_dishes = all_hits or [
+                    d for d in safe_dishes if any(t in f"{d.name} {rest_hay}".lower() for t in q_tokens)
+                ]
         else:
             matching_dishes = safe_dishes
 
@@ -166,7 +186,7 @@ def search_restaurants(
             continue
 
         min_prep = min(d.prep_minutes for d in matching_dishes)
-        eta = compute_eta_minutes(min_prep, profile.lat, profile.lng, r.lat, r.lng)
+        eta = compute_eta_minutes(min_prep, user_lat, user_lng, r.lat, r.lng)
         if max_eta_min is not None and eta > max_eta_min:
             continue
 
@@ -204,24 +224,31 @@ def search_restaurants(
         "ok": True,
         "city": target_city,
         "effective_diet": effective_diet,
-        "excluded_allergens": profile.allergens,
+        "excluded_allergens": excluded_allergens,
         "restaurants": results[:limit],
     }
 
 
 # 2. GET MENU
-def get_menu(db: Session, user_id: uuid.UUID, restaurant_id: str) -> dict:
-    profile = _get_profile(db, user_id)
+def get_menu(db: Session, user_id: uuid.UUID | None, restaurant_id: str) -> dict:
     restaurant = db.get(Restaurant, restaurant_id)
     if not restaurant:
         raise GuardrailError("RESTAURANT_NOT_FOUND", f"Restaurant '{restaurant_id}' not found.")
+
+    if user_id is not None:
+        profile = _get_profile(db, user_id)
+        eff_diet = profile.diet
+        excl_allergens = profile.allergens
+    else:
+        eff_diet = "nonveg"
+        excl_allergens = []
 
     dishes = db.scalars(
         select(Dish)
         .where(
             Dish.restaurant_id == restaurant.id,
-            _dish_diet_sql_filter(profile.diet),
-            _dish_allergen_sql_filter(profile.allergens),
+            _dish_diet_sql_filter(eff_diet),
+            _dish_allergen_sql_filter(excl_allergens),
         )
         .order_by(Dish.rating.desc(), Dish.price.asc())
     ).all()
@@ -237,8 +264,8 @@ def get_menu(db: Session, user_id: uuid.UUID, restaurant_id: str) -> dict:
             "is_open": restaurant.is_open,
             "open_hours": restaurant.open_hours,
         },
-        "filtered_for_diet": profile.diet,
-        "excluded_allergens": profile.allergens,
+        "filtered_for_diet": eff_diet,
+        "excluded_allergens": excl_allergens,
         "dishes": [
             {
                 "id": d.id,

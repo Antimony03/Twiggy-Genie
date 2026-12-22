@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from backend.auth.context import get_current_user
-from backend.db.models import Order, User
+from backend.auth.context import get_current_user, get_optional_user
+from backend.db.models import Order, Restaurant, User
 from backend.db.session import get_db
 from backend.services import commerce
 from backend.services.guardrails import GuardrailError
@@ -15,7 +15,13 @@ def _handle(fn):
     try:
         return fn()
     except GuardrailError as e:
-        code = 404 if e.code.endswith("NOT_FOUND") else 409 if e.code in ("RESTAURANT_CLOSED", "CART_CHANGED", "CONFIRMATION_USED", "CANNOT_CANCEL") else 400
+        code = (
+            404
+            if e.code.endswith("NOT_FOUND")
+            else 409
+            if e.code in ("RESTAURANT_CLOSED", "CART_CHANGED", "CONFIRMATION_USED", "CANNOT_CANCEL")
+            else 400
+        )
         raise HTTPException(status_code=code, detail=e.to_dict())
 
 
@@ -44,13 +50,14 @@ def api_search_restaurants(
     min_rating: float | None = None,
     max_eta_min: int | None = None,
     only_open: bool = True,
-    user: User = Depends(get_current_user),
+    limit: int = 24,
+    user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
     return _handle(
         lambda: commerce.search_restaurants(
             db,
-            user.id,
+            user.id if user else None,
             city=city,
             query=query,
             cuisine=cuisine,
@@ -61,13 +68,18 @@ def api_search_restaurants(
             min_rating=min_rating,
             max_eta_min=max_eta_min,
             only_open=only_open,
+            limit=limit,
         )
     )
 
 
 @router.get("/restaurants/{restaurant_id}/menu")
-def api_get_menu(restaurant_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _handle(lambda: commerce.get_menu(db, user.id, restaurant_id))
+def api_get_menu(
+    restaurant_id: str,
+    user: User | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    return _handle(lambda: commerce.get_menu(db, user.id if user else None, restaurant_id))
 
 
 @router.get("/cart")
@@ -103,21 +115,33 @@ def api_place_order(body: PlaceOrderBody, user: User = Depends(get_current_user)
 
 @router.get("/orders")
 def api_list_orders(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    orders = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.placed_at.desc()).limit(20)).all()
-    return {
-        "ok": True,
-        "orders": [
+    orders = db.scalars(
+        select(Order).where(Order.user_id == user.id).order_by(Order.placed_at.desc()).limit(20)
+    ).all()
+    rest_ids = {o.restaurant_id for o in orders}
+    rests = (
+        {r.id: r.name for r in db.scalars(select(Restaurant).where(Restaurant.id.in_(rest_ids))).all()}
+        if rest_ids
+        else {}
+    )
+    out = []
+    for o in orders:
+        tracked = commerce.track_order(db, user.id, str(o.id))
+        out.append(
             {
                 "order_id": str(o.id),
                 "order_code": o.order_code,
-                "status": o.status,
+                "restaurant_id": o.restaurant_id,
+                "restaurant_name": rests.get(o.restaurant_id, o.restaurant_id),
+                "status": tracked["status"],
                 "total": o.total,
                 "eta_minutes": o.eta_min,
+                "delivery_address": o.delivery_address_snapshot,
+                "items": o.items_snapshot.get("items", []),
                 "placed_at": o.placed_at.isoformat(),
             }
-            for o in orders
-        ],
-    }
+        )
+    return {"ok": True, "orders": out}
 
 
 @router.get("/orders/{order_id}")

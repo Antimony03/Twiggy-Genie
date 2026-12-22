@@ -26,9 +26,9 @@ class SignupRequest(BaseModel):
     address: str = "City Center"
     lat: float | None = None
     lng: float | None = None
-    diet: str = "veg"
+    diet: str = "nonveg"
     allergens: list[str] = Field(default_factory=list)
-    default_budget: int = Field(default=500, ge=50)
+    default_budget: int = Field(default=5000, ge=50)
 
 
 class LoginRequest(BaseModel):
