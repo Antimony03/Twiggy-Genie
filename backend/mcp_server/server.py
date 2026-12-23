@@ -53,6 +53,7 @@ def search_restaurants(
             min_rating=min_rating,
             max_eta_min=max_eta_min,
             only_open=only_open,
+            limit=5,
         )
     )
 

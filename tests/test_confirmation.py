@@ -99,3 +99,22 @@ def test_budget_and_high_value_gates():
             db, uid, prev["confirmation_id"], confirm_high_value=True, confirm_over_budget=True
         )
         assert order["ok"] is True
+
+
+def test_replace_and_clear_cart_after_preview_no_fk_error():
+    with SessionLocal() as db:
+        uid = _make_user(db, diet="nonveg", budget=2000)
+        rests = db.scalars(select(Restaurant).where(Restaurant.is_open.is_(True)).limit(2)).all()
+        d1 = db.scalars(select(Dish).where(Dish.restaurant_id == rests[0].id)).first()
+        d2 = db.scalars(select(Dish).where(Dish.restaurant_id == rests[1].id)).first()
+
+        # Preview Restaurant A -> switch to Restaurant B (replace_cart=True)
+        commerce.add_to_cart(db, uid, d1.id, 1)
+        commerce.preview_order(db, uid)
+        cart_b = commerce.add_to_cart(db, uid, d2.id, 1, replace_cart=True)
+        assert cart_b["restaurant"]["id"] == rests[1].id
+
+        # Preview Restaurant B -> clear last item (quantity=0)
+        commerce.preview_order(db, uid)
+        empty = commerce.add_to_cart(db, uid, d2.id, 0)
+        assert empty["empty"] is True

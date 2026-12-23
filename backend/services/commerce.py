@@ -2,7 +2,7 @@ import hashlib
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import and_, not_, or_, select
+from sqlalchemy import and_, delete, not_, or_, select
 from sqlalchemy.orm import Session
 from backend.db.models import (
     Cart,
@@ -61,6 +61,20 @@ def _dish_allergen_sql_filter(allergens: list[str]):
     if not allergens:
         return True
     return not_(Dish.allergens.overlap(allergens))
+
+
+def _delete_active_cart(db: Session, cart: Cart) -> None:
+    """Delete unused preview confirmations and items before removing an active cart."""
+    db.execute(
+        delete(Confirmation).where(
+            Confirmation.cart_id == cart.id,
+            Confirmation.used_at.is_(None),
+        )
+    )
+    db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+    db.flush()
+    db.delete(cart)
+    db.flush()
 
 
 def _compute_cart_hash(items: list[CartItem]) -> str:
@@ -320,7 +334,7 @@ def add_to_cart(
             db.flush()
         remaining = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id)).all()
         if not remaining:
-            db.delete(cart)
+            _delete_active_cart(db, cart)
         else:
             cart.cart_hash = _compute_cart_hash(remaining)
             cart.updated_at = _utcnow()
@@ -338,8 +352,7 @@ def add_to_cart(
 
     if cart and cart.restaurant_id != restaurant.id:
         if replace_cart:
-            db.delete(cart)
-            db.flush()
+            _delete_active_cart(db, cart)
             cart = None
         else:
             log_guardrail(

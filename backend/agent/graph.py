@@ -70,7 +70,7 @@ def _get_llm() -> ChatOpenAI:
         api_key=settings.llm_api_key,
         model=settings.llm_model,
         temperature=0,
-        max_retries=3,
+        max_retries=1,
     ).bind_tools(BOUND_TOOLS)
 
 
@@ -103,21 +103,35 @@ def _load_user_context(db: Session, user_id: uuid.UUID) -> tuple[dict, dict, lis
     finally:
         current_user_id_ctx.reset(ctx_tok)
 
-    recent_orders = db.scalars(
-        select(Order).where(Order.user_id == user_id).order_by(Order.placed_at.desc()).limit(3)
+    all_orders = db.scalars(
+        select(Order)
+        .where(Order.user_id == user_id, Order.status != "CANCELLED")
+        .order_by(Order.placed_at.desc())
+        .limit(20)
     ).all()
-    past = []
-    for o in recent_orders:
-        rest = db.get(Restaurant, o.restaurant_id)
-        past.append(
-            {
-                "order_code": o.order_code,
-                "restaurant_name": rest.name if rest else o.restaurant_id,
-                "total": o.total,
-                "items": o.items_snapshot.get("items", []),
-            }
-        )
-    return profile_dict, cart_dict, past
+    rest_ids = {o.restaurant_id for o in all_orders}
+    rest_map = (
+        {r.id: r.name for r in db.scalars(select(Restaurant).where(Restaurant.id.in_(rest_ids))).all()}
+        if rest_ids
+        else {}
+    )
+    freq: dict[tuple[str, str], dict] = {}
+    for o in all_orders:
+        r_name = rest_map.get(o.restaurant_id, o.restaurant_id)
+        for it in o.items_snapshot.get("items", []):
+            key = (o.restaurant_id, it["dish_id"])
+            if key not in freq:
+                freq[key] = {
+                    "dish_id": it["dish_id"],
+                    "name": it["name"],
+                    "price": it.get("unit_price", 0),
+                    "restaurant_id": o.restaurant_id,
+                    "restaurant_name": r_name,
+                    "order_count": 0,
+                }
+            freq[key]["order_count"] += 1
+    usuals = sorted(freq.values(), key=lambda x: -x["order_count"])[:5]
+    return profile_dict, cart_dict, usuals
 
 
 def load_context_node(state: GenieState) -> dict:
@@ -188,7 +202,36 @@ def mcp_tools_node(state: GenieState) -> dict:
                     preview_result = result
                     cart_changed = True
 
-            new_messages.append(ToolMessage(content=serialize_tool_result(result), tool_call_id=tc_id, name=name))
+            llm_payload = result
+            if name == "search_restaurants" and result.get("ok"):
+                llm_payload = {
+                    "ok": True,
+                    "city": result.get("city"),
+                    "restaurants": [
+                        {
+                            "id": r["id"],
+                            "name": r["name"],
+                            "cuisine": r["cuisine"],
+                            "rating": r["rating"],
+                            "eta": r["eta_minutes"],
+                            "dishes": [
+                                {"id": d["id"], "name": d["name"], "price": d["price"], "spice": d["spice_level"]}
+                                for d in r.get("sample_dishes", [])[:2]
+                            ],
+                        }
+                        for r in result.get("restaurants", [])[:5]
+                    ],
+                }
+            elif name == "get_menu" and result.get("ok"):
+                llm_payload = {
+                    "ok": True,
+                    "restaurant": result.get("restaurant"),
+                    "dishes": [
+                        {"id": d["id"], "name": d["name"], "price": d["price"], "spice": d["spice_level"]}
+                        for d in result.get("dishes", [])[:12]
+                    ],
+                }
+            new_messages.append(ToolMessage(content=serialize_tool_result(llm_payload), tool_call_id=tc_id, name=name))
     finally:
         current_user_id_ctx.reset(ctx_tok)
 
@@ -348,25 +391,43 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
 
     # ── NORMAL LANGGRAPH TURN ──
     lc_messages: list[BaseMessage] = []
-    for row in history_rows[-12:]:
+    for row in history_rows[-6:]:
         lc_messages.append(HumanMessage(content=row.content) if row.role == "user" else AIMessage(content=row.content))
     lc_messages.append(HumanMessage(content=user_message))
 
-    final_state = genie_graph.invoke(
-        {
-            "messages": lc_messages,
-            "user_id": str(user_id),
-            "profile": {},
-            "cart": {},
-            "past_orders": [],
-            "tool_trace": [],
-            "tool_calls_count": 0,
-            "tokens_in": 0,
-            "tokens_out": 0,
-            "preview_result": None,
-            "cart_changed": False,
-        }
-    )
+    try:
+        final_state = genie_graph.invoke(
+            {
+                "messages": lc_messages,
+                "user_id": str(user_id),
+                "profile": {},
+                "cart": {},
+                "past_orders": [],
+                "tool_trace": [],
+                "tool_calls_count": 0,
+                "tokens_in": 0,
+                "tokens_out": 0,
+                "preview_result": None,
+                "cart_changed": False,
+            }
+        )
+    except Exception as e:
+        err_s = str(e)
+        if "429" in err_s or "rate_limit" in err_s.lower():
+            return {
+                "reply": "Genie is hitting the free-tier rate limit right now. Please wait ~10 seconds and send your message again.",
+                "tool_trace": [],
+                "cart": {},
+                "order": None,
+                "preview": None,
+                "recommendations": [],
+                "awaiting_confirmation": False,
+                "awaiting_high_value_confirm": False,
+                "tokens_in": 0,
+                "tokens_out": 0,
+                "latency_ms": int((time.perf_counter() - t0) * 1000),
+            }
+        raise
 
     last_msg = final_state["messages"][-1]
     reply_text = last_msg.content if isinstance(last_msg.content, str) else str(last_msg.content)

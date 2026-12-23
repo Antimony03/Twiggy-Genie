@@ -154,7 +154,7 @@ class Confirmation(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    cart_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("carts.id"), nullable=False)
+    cart_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("carts.id", ondelete="CASCADE"), nullable=False)
     cart_hash: Mapped[str] = mapped_column(Text, nullable=False)
     snapshot_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
     total: Mapped[int] = mapped_column(Integer, nullable=False)

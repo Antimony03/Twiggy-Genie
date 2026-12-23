@@ -152,3 +152,38 @@ def api_track_order(order_id: str, user: User = Depends(get_current_user), db: S
 @router.post("/orders/{order_id}/cancel")
 def api_cancel_order(order_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return _handle(lambda: commerce.cancel_order(db, user.id, order_id))
+
+
+@router.get("/usuals")
+def api_get_usuals(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """G2: Frequency-ranked favorite dishes from the user's non-cancelled past orders."""
+    orders = db.scalars(
+        select(Order)
+        .where(Order.user_id == user.id, Order.status != "CANCELLED")
+        .order_by(Order.placed_at.desc())
+        .limit(30)
+    ).all()
+    if not orders:
+        return {"ok": True, "usuals": []}
+
+    rest_ids = {o.restaurant_id for o in orders}
+    rests = {r.id: r.name for r in db.scalars(select(Restaurant).where(Restaurant.id.in_(rest_ids))).all()}
+
+    freq: dict[tuple[str, str], dict] = {}
+    for o in orders:
+        r_name = rests.get(o.restaurant_id, o.restaurant_id)
+        for it in o.items_snapshot.get("items", []):
+            key = (o.restaurant_id, it["dish_id"])
+            if key not in freq:
+                freq[key] = {
+                    "dish_id": it["dish_id"],
+                    "name": it["name"],
+                    "price": it.get("unit_price", 0),
+                    "restaurant_id": o.restaurant_id,
+                    "restaurant_name": r_name,
+                    "order_count": 0,
+                }
+            freq[key]["order_count"] += 1
+
+    ranked = sorted(freq.values(), key=lambda x: (-x["order_count"], x["price"]))[:5]
+    return {"ok": True, "usuals": ranked}

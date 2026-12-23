@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Twiggy Genie — Crave in Plain English</title>
+    <title>Twiggy Genie — Smart Food Delivery</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <script src="https://cdn.tailwindcss.com"></script>
@@ -15,16 +15,19 @@
       tailwind.config = {
         theme: {
           extend: {
-            fontFamily: { sans: ['"Plus Jakarta Sans"', "system-ui", "sans-serif"] },
+            fontFamily: {
+              sans: ['"Plus Jakarta Sans"', "system-ui", "sans-serif"],
+              display: ['"Bricolage Grotesque"', "system-ui", "sans-serif"],
+            },
             colors: {
-              brand: { DEFAULT: "#EA580C", hover: "#D94A0B", soft: "#FFF3EB" },
+              flame: { DEFAULT: "#FF5A1F", dark: "#E04810", soft: "#FFF2EC" },
             },
           },
         },
       };
     </script>
   </head>
-  <body class="bg-[#FFFBF7] text-neutral-900 antialiased">
+  <body class="bg-[#F7F7F5] text-[#141413] antialiased selection:bg-[#FF5A1F]/15 selection:text-[#FF5A1F]">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

@@ -2,39 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 
 const CITIES = ["Bengaluru", "Delhi", "Mumbai", "Hyderabad", "Chennai", "Pune"];
 const CUISINES = [
-  "All Cuisines",
-  "North Indian",
-  "South Indian",
-  "Biryani",
-  "Chinese",
-  "Street Food",
-  "Desserts",
-  "Healthy",
-  "Seafood",
+  { name: "All", img: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=300&q=80" },
+  { name: "Biryani", img: "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=300&q=80" },
+  { name: "North Indian", img: "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=300&q=80" },
+  { name: "South Indian", img: "https://images.unsplash.com/photo-1630383249896-424e482df921?auto=format&fit=crop&w=300&q=80" },
+  { name: "Chinese", img: "https://images.unsplash.com/photo-1585032226651-759b368d7246?auto=format&fit=crop&w=300&q=80" },
+  { name: "Street Food", img: "https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=300&q=80" },
+  { name: "Healthy", img: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=300&q=80" },
+  { name: "Desserts", img: "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=300&q=80" },
+  { name: "Seafood", img: "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=300&q=80" },
 ];
-const DIET_OPTIONS = [
-  { id: "", label: "Profile Diet (All)" },
-  { id: "veg", label: "Pure Veg" },
-  { id: "jain", label: "Jain" },
-  { id: "eggetarian", label: "Eggetarian" },
-  { id: "nonveg", label: "Non-Veg" },
-];
-const PROFILE_DIETS = [
-  { id: "nonveg", label: "Non-Veg (All)" },
-  { id: "eggetarian", label: "Eggetarian" },
-  { id: "veg", label: "Vegetarian" },
-  { id: "jain", label: "Jain" },
-];
-const SPICE_OPTIONS = [
-  { id: "any", label: "Any Spice Level" },
-  { id: "mild", label: "Mild (0–2)" },
-  { id: "medium", label: "Medium (2–3)" },
-  { id: "spicy", label: "Spicy & Extra Spicy (4–5)" },
-];
-const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
-const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 
-// Real food photography pools per cuisine (with deterministic variety + fallback gradient)
 const CUISINE_PHOTOS = {
   Biryani: [
     "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=800&q=80",
@@ -71,19 +49,20 @@ const CUISINE_PHOTOS = {
   ],
 };
 
-const HERO_PHOTO =
-  "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=1100&q=85";
-
-function getRestaurantPhoto(r) {
-  const pool = CUISINE_PHOTOS[r.cuisine] || CUISINE_PHOTOS["North Indian"];
-  const num = parseInt((r.id || "0").replace(/\D/g, ""), 10) || 0;
-  return pool[num % pool.length];
-}
+const PROFILE_DIETS = [
+  { id: "nonveg", label: "All / Non-Veg" },
+  { id: "eggetarian", label: "Eggetarian" },
+  { id: "veg", label: "Vegetarian" },
+  { id: "jain", label: "Jain" },
+];
+const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
+const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 
 const HERO_CHIPS = [
-  "Spicy veg under ₹300, no peanuts",
-  "Jain dinner under ₹350",
-  "Quick South Indian breakfast",
+  { label: "🌶️ Spicy veg under ₹300", prompt: "Find spicy veg dishes under ₹300 arriving in 30 mins" },
+  { label: "🙏 Jain dinner under ₹350", prompt: "Suggest Jain dinner options under ₹350" },
+  { label: "🍚 Order quick Biryani", prompt: "Order top-rated biryani under ₹350" },
+  { label: "🗣️ Kuch mild veg lunch", prompt: "Kuch mild veg lunch suggest karo under 250" },
 ];
 
 const CHAT_CHIPS = [
@@ -92,6 +71,19 @@ const CHAT_CHIPS = [
   "Kuch spicy paneer suggest karo under 300",
   "Make it 2 of those",
 ];
+
+function getGreeting() {
+  const hr = new Date().getHours();
+  if (hr < 12) return "Good morning";
+  if (hr < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function getRestaurantPhoto(r) {
+  const pool = CUISINE_PHOTOS[r.cuisine] || CUISINE_PHOTOS["North Indian"];
+  const num = parseInt((r.id || "0").replace(/\D/g, ""), 10) || 0;
+  return pool[num % pool.length];
+}
 
 const Icon = {
   Sparkles: ({ className = "w-4 h-4" }) => (
@@ -142,6 +134,11 @@ const Icon = {
       <circle cx="12" cy="7" r="4" />
     </svg>
   ),
+  ArrowRight: ({ className = "w-4 h-4" }) => (
+    <svg className={className} fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+      <path d="M5 12h14M13 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
   X: ({ className = "w-5 h-5" }) => (
     <svg className={className} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" />
@@ -177,7 +174,6 @@ function VegMark({ vegType }) {
   );
 }
 
-// Inline Markdown formatter (**bold**, `code`)
 function renderInline(text) {
   const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return tokens.map((tok, i) => {
@@ -191,7 +187,6 @@ function renderInline(text) {
   });
 }
 
-// Clean block Markdown renderer (handles paragraphs, bullets, numbered lists, AND styled HTML tables)
 function ChatMarkdown({ text }) {
   const lines = (text || "").split("\n");
   const blocks = [];
@@ -204,7 +199,6 @@ function ChatMarkdown({ text }) {
       continue;
     }
 
-    // Markdown table block -> clean styled table (never raw pipes!)
     if (line.startsWith("|") && i + 1 < lines.length && lines[i + 1].trim().includes("---")) {
       const headers = line.split("|").map((c) => c.trim()).filter(Boolean);
       i += 2;
@@ -214,10 +208,10 @@ function ChatMarkdown({ text }) {
         i++;
       }
       blocks.push(
-        <div key={`tbl-${i}`} className="my-2 overflow-x-auto rounded-xl border border-neutral-200 bg-neutral-50/60">
+        <div key={`tbl-${i}`} className="my-2 overflow-x-auto rounded-xl border border-neutral-200">
           <table className="w-full text-left text-[12px] border-collapse">
             <thead>
-              <tr className="border-b border-neutral-200 bg-neutral-100/80">
+              <tr className="border-b border-neutral-200 bg-neutral-100">
                 {headers.map((h, idx) => (
                   <th key={idx} className="px-2.5 py-1.5 font-bold text-neutral-700 whitespace-nowrap">
                     {renderInline(h)}
@@ -242,7 +236,6 @@ function ChatMarkdown({ text }) {
       continue;
     }
 
-    // Bullet / numbered list block
     if (/^([-*•]|\d+[.)])\s+/.test(line)) {
       const items = [];
       while (i < lines.length && /^([-*•]|\d+[.)])\s+/.test(lines[i].trim())) {
@@ -250,10 +243,10 @@ function ChatMarkdown({ text }) {
         i++;
       }
       blocks.push(
-        <ul key={`ul-${i}`} className="space-y-1.5 my-1.5 pl-1">
+        <ul key={`ul-${i}`} className="space-y-1.5 my-1.5 pl-0.5">
           {items.map((it, idx) => (
             <li key={idx} className="flex items-start gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] mt-1.5 shrink-0" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] mt-1.5 shrink-0" />
               <span>{renderInline(it)}</span>
             </li>
           ))}
@@ -262,7 +255,6 @@ function ChatMarkdown({ text }) {
       continue;
     }
 
-    // Heading
     if (line.startsWith("### ") || line.startsWith("## ")) {
       blocks.push(
         <div key={`h-${i}`} className="font-bold text-neutral-900 mt-2 mb-1">
@@ -273,7 +265,6 @@ function ChatMarkdown({ text }) {
       continue;
     }
 
-    // Normal paragraph
     blocks.push(
       <p key={`p-${i}`} className="my-1 leading-relaxed">
         {renderInline(line)}
@@ -286,17 +277,16 @@ function ChatMarkdown({ text }) {
 }
 
 export default function App() {
-  // Navigation Page: 'home' | 'explore' | 'menu'
-  const [page, setPage] = useState("home");
+  const [page, setPage] = useState("home"); // 'home' | 'explore' | 'menu'
 
-  // Auth & User Profile
+  // Auth & Profile
   const [token, setToken] = useState(() => localStorage.getItem("tg_token") || "");
   const [profile, setProfile] = useState(null);
   const [pendingPrompt, setPendingPrompt] = useState(null);
 
-  // Overlays / Drawers: null | 'auth' | 'profile' | 'genie' | 'checkout' | 'orders' | 'trace'
+  // Active Drawer: null | 'auth' | 'profile' | 'genie' | 'checkout' | 'orders' | 'trace'
   const [drawer, setDrawer] = useState(null);
-  const [authTab, setAuthTab] = useState("login"); // 'login' | 'signup'
+  const [authTab, setAuthTab] = useState("login");
   const [authForm, setAuthForm] = useState({
     email: "",
     password: "",
@@ -313,14 +303,14 @@ export default function App() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileStatus, setProfileStatus] = useState(null);
 
-  // Home Hero Input
+  // Hero Command Input
   const [heroInput, setHeroInput] = useState("");
 
-  // Explore Filters (2-row comprehensive filter bar)
+  // Explore Filters
   const [filters, setFilters] = useState({
     query: "",
     city: "Bengaluru",
-    cuisine: "All Cuisines",
+    cuisine: "All",
     diet: "",
     spice: "any",
     maxPrice: "",
@@ -333,7 +323,7 @@ export default function App() {
   const [menuSearch, setMenuSearch] = useState("");
   const [loadingMenu, setLoadingMenu] = useState(false);
 
-  // Cart & Real Checkout
+  // Cart & Checkout
   const [cart, setCart] = useState(null);
   const [checkoutPreview, setCheckoutPreview] = useState(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -344,17 +334,20 @@ export default function App() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
 
-  // Orders & Live SSE Tracker (G3)
+  // Orders, Usuals (G2) & Live SSE (G3)
   const [orders, setOrders] = useState([]);
   const [activeOrder, setActiveOrder] = useState(null);
+  const [usuals, setUsuals] = useState([]);
+  const lastPushedStatusRef = useRef({});
 
-  // Genie AI Chat & MCP Trace (G1)
+  // Genie Chat & MCP Trace
   const [threadId, setThreadId] = useState(null);
   const [messages, setMessages] = useState([
     {
       role: "assistant",
       content:
-        "Hi! I'm **Twiggy Genie**. Tell me your craving, spice level, budget, or ETA—I'll find safe dishes and build your cart for checkout.",
+        "Hey! I'm **Twiggy Genie**. Tell me your craving, spice level, budget, or delivery time—I'll search verified menus and prepare your cart safely.",
+      tools: [],
       recommendations: [],
       preview: null,
     },
@@ -379,16 +372,18 @@ export default function App() {
   // Hydrate authenticated user
   const hydrateUser = useCallback(async (jwtToken) => {
     try {
-      const [p, c, o] = await Promise.all([
+      const [p, c, o, u] = await Promise.all([
         apiFetch("/api/profile", { token: jwtToken }),
         apiFetch("/api/cart", { token: jwtToken }),
         apiFetch("/api/orders", { token: jwtToken }),
+        apiFetch("/api/usuals", { token: jwtToken }).catch(() => ({ usuals: [] })),
       ]);
       setProfile(p);
       setFilters((prev) => ({ ...prev, city: p.city }));
       setCheckoutAddress(p.address || "");
       setCart(c);
       setOrders(o.orders || []);
+      setUsuals(u.usuals || []);
       const live = (o.orders || []).find((ord) => !["DELIVERED", "CANCELLED"].includes(ord.status));
       if (live) setActiveOrder(live);
     } catch {
@@ -412,14 +407,14 @@ export default function App() {
     }
   }, [token, hydrateUser]);
 
-  // Load restaurants for Explore + Home featured preview
+  // Fetch restaurants
   const loadRestaurants = useCallback(async () => {
     setLoadingRestaurants(true);
     try {
       const params = new URLSearchParams();
       params.set("city", filters.city);
       if (filters.query.trim()) params.set("query", filters.query.trim());
-      if (filters.cuisine !== "All Cuisines") params.set("cuisine", filters.cuisine);
+      if (filters.cuisine !== "All") params.set("cuisine", filters.cuisine);
       if (filters.diet) params.set("diet", filters.diet);
       if (filters.spice === "mild") params.set("max_spice", "2");
       if (filters.spice === "medium") {
@@ -444,11 +439,11 @@ export default function App() {
   }, [filters, token, showToast]);
 
   useEffect(() => {
-    const t = setTimeout(loadRestaurants, 220);
+    const t = setTimeout(loadRestaurants, 200);
     return () => clearTimeout(t);
   }, [loadRestaurants]);
 
-  // Live SSE order tracker (G3)
+  // Live SSE Order Tracker
   useEffect(() => {
     if (orderEsRef.current) {
       orderEsRef.current.close();
@@ -466,6 +461,36 @@ export default function App() {
       setOrders((prev) =>
         prev.map((o) => (o.order_id === data.order_id ? { ...o, status: data.status } : o))
       );
+      // G3: Push live order milestone directly into the Genie chat stream
+      if (lastPushedStatusRef.current[data.order_id] !== data.status) {
+        lastPushedStatusRef.current[data.order_id] = data.status;
+        const labels = {
+          PLACED: "Order received by kitchen",
+          ACCEPTED: "Restaurant accepted your order",
+          PREPARING: "Chef is preparing your food",
+          OUT_FOR_DELIVERY: "Delivery partner picked up your order",
+          DELIVERED: "Delivered! Enjoy your meal",
+          CANCELLED: "Order cancelled",
+        };
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: "",
+            orderUpdate: {
+              order_code: data.order_code,
+              restaurant_name: data.restaurant_name,
+              status: data.status,
+              label: labels[data.status] || data.status,
+              total: data.total,
+              eta_minutes: data.eta_minutes,
+            },
+            tools: [],
+            recommendations: [],
+            preview: null,
+          },
+        ]);
+      }
       if (["DELIVERED", "CANCELLED"].includes(data.status)) es.close();
     });
     es.onerror = () => es.close();
@@ -492,7 +517,7 @@ export default function App() {
       setMessages((prev) => [
         ...prev,
         { role: "user", content: msg },
-        { role: "assistant", content: "", recommendations: [], preview: null },
+        { role: "assistant", content: "", tools: [], recommendations: [], preview: null },
       ]);
 
       try {
@@ -526,6 +551,12 @@ export default function App() {
 
             if (eventName === "tool_call") {
               setToolTrace((prev) => [{ ...payload, ts: new Date().toLocaleTimeString() }, ...prev].slice(0, 40));
+              setMessages((prev) => {
+                const copy = [...prev];
+                const last = copy[copy.length - 1];
+                copy[copy.length - 1] = { ...last, tools: [...(last.tools || []), payload] };
+                return copy;
+              });
             } else if (eventName === "cart_update") {
               setCart(payload);
               setCheckoutPreview(null);
@@ -563,7 +594,7 @@ export default function App() {
             } else if (eventName === "error") {
               setMessages((prev) => {
                 const copy = [...prev];
-                copy[copy.length - 1] = { role: "assistant", content: `Error: ${payload.message}` };
+                copy[copy.length - 1] = { ...copy[copy.length - 1], content: `Error: ${payload.message}` };
                 return copy;
               });
             }
@@ -572,7 +603,7 @@ export default function App() {
       } catch (err) {
         setMessages((prev) => {
           const copy = [...prev];
-          copy[copy.length - 1] = { role: "assistant", content: `Request failed: ${err.message}` };
+          copy[copy.length - 1] = { ...copy[copy.length - 1], content: `Request failed: ${err.message}` };
           return copy;
         });
       } finally {
@@ -582,12 +613,12 @@ export default function App() {
     [token, chatInput, streaming, threadId, showToast]
   );
 
-  // Auto-run queued Genie prompt immediately after login/signup
+  // Auto-run queued Genie prompt after login/signup
   useEffect(() => {
     if (token && profile && pendingPrompt) {
-      const promptToRun = pendingPrompt;
+      const q = pendingPrompt;
       setPendingPrompt(null);
-      sendMessage(promptToRun, token);
+      sendMessage(q, token);
     }
   }, [token, profile, pendingPrompt, sendMessage]);
 
@@ -599,20 +630,15 @@ export default function App() {
       setDrawer("auth");
       return;
     }
-    if (promptText) {
-      sendMessage(promptText);
-    } else {
-      setDrawer("genie");
-    }
+    if (promptText) sendMessage(promptText);
+    else setDrawer("genie");
   }
 
   async function openRestaurantMenu(restaurantId) {
     setLoadingMenu(true);
     setMenuSearch("");
     try {
-      const data = await apiFetch(`/api/restaurants/${restaurantId}/menu`, {
-        token: token || undefined,
-      });
+      const data = await apiFetch(`/api/restaurants/${restaurantId}/menu`, { token: token || undefined });
       setSelectedMenu(data);
       setPage("menu");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -648,7 +674,7 @@ export default function App() {
             });
       setToken(res.token);
       setDrawer(null);
-      showToast(authTab === "login" ? "Signed in!" : "Account created!", "success");
+      showToast(authTab === "login" ? "Welcome back!" : "Account created!", "success");
     } catch (err) {
       setAuthErr(err.message);
     } finally {
@@ -695,11 +721,15 @@ export default function App() {
       setFilters((prev) => ({ ...prev, city: updated.city }));
       setCheckoutAddress(updated.address || "");
       setCheckoutPreview(null);
-      setProfileStatus({ ok: true, msg: "Saved! Menus and Genie guardrails updated." });
-      showToast(`Updated: ${updated.city} • ${updated.diet.toUpperCase()}`, "success");
+      setProfileStatus({ ok: true, msg: "Saved! Menus, Explore & Genie guardrails refreshed." });
+      showToast(`Profile updated (${updated.city} · ${updated.diet.toUpperCase()})`, "success");
       if (selectedMenu?.restaurant?.id) openRestaurantMenu(selectedMenu.restaurant.id);
-      const freshCart = await apiFetch("/api/cart", { token });
+      const [freshCart, freshUsuals] = await Promise.all([
+        apiFetch("/api/cart", { token }),
+        apiFetch("/api/usuals", { token }).catch(() => ({ usuals: [] })),
+      ]);
       setCart(freshCart);
+      setUsuals(freshUsuals.usuals || []);
     } catch (err) {
       setProfileStatus({ ok: false, msg: err.message });
     } finally {
@@ -711,7 +741,7 @@ export default function App() {
     if (!token || !profile) {
       setAuthTab("login");
       setDrawer("auth");
-      showToast("Please log in or sign up to add items to your cart", "info");
+      showToast("Log in or sign up to add dishes to your cart", "info");
       return;
     }
     try {
@@ -725,7 +755,7 @@ export default function App() {
       setConfirmHighValueBox(false);
       setConfirmBudgetBox(false);
       setCheckoutError("");
-      if (quantity > 0) showToast("Added to cart", "success");
+      if (quantity > 0) showToast("Cart updated", "success");
     } catch (err) {
       if (err.message.includes("active cart is from restaurant")) {
         if (window.confirm(`${err.message}\n\nReplace your existing cart?`)) {
@@ -823,7 +853,8 @@ export default function App() {
         ...prev,
         {
           role: "assistant",
-          content: `Order placed! **${placed.order_code}** from **${summary.restaurant_name}** for **₹${placed.total}** (ETA ~${placed.eta_minutes} mins). Track live delivery updates in **Orders**.`,
+          content: `Order confirmed! **${placed.order_code}** from **${summary.restaurant_name}** for **₹${placed.total}** (ETA ~${placed.eta_minutes} mins). Track live status in **Orders**.`,
+          tools: [],
           recommendations: [],
           preview: null,
         },
@@ -852,7 +883,7 @@ export default function App() {
     setFilters({
       query: "",
       city: profile?.city || "Bengaluru",
-      cuisine: "All Cuisines",
+      cuisine: "All",
       diet: "",
       spice: "any",
       maxPrice: "",
@@ -884,93 +915,105 @@ export default function App() {
     (!checkoutPreview.exceeds_budget || confirmBudgetBox);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF7] text-neutral-900">
+    <div className="min-h-screen flex flex-col bg-[#F7F7F5] text-[#141413]">
       {/* Toast */}
       {toast && (
         <div
-          className={`fixed top-20 right-5 z-[60] px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold text-white ${
+          className={`animate-msg fixed top-20 right-5 z-[60] px-4 py-2.5 rounded-2xl shadow-xl text-xs font-bold text-white ${
             toast.type === "error"
               ? "bg-red-600"
               : toast.type === "success"
               ? "bg-emerald-600"
-              : "bg-neutral-900"
+              : "bg-[#141413]"
           }`}
         >
           {toast.msg}
         </div>
       )}
 
-      {/* ── CLEAN TOP NAVBAR ── */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-orange-100/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Brand */}
-          <button
-            onClick={() => {
-              setPage("home");
-              setSelectedMenu(null);
-            }}
-            className="flex items-center gap-2.5 shrink-0"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shadow-sm">
-              <Icon.Sparkles className="w-5 h-5" />
-            </div>
-            <span className="font-extrabold text-lg tracking-tight text-[#EA580C]">
-              Twiggy <span className="text-neutral-900">Genie</span>
-            </span>
-          </button>
+      {/* ── FLOATING GLASS PILL NAVBAR ── */}
+      <div className="sticky top-0 z-30 px-3 sm:px-6 pt-3">
+        <header className="max-w-6xl mx-auto rounded-2xl bg-white/85 backdrop-blur-xl border border-neutral-200/80 shadow-[0_6px_24px_rgba(0,0,0,0.04)] px-4 h-14 flex items-center justify-between gap-3">
+          {/* Brand + City Pill */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => {
+                setPage("home");
+                setSelectedMenu(null);
+              }}
+              className="flex items-center gap-2 shrink-0 group"
+            >
+              <div className="w-8 h-8 rounded-xl bg-[#141413] text-white flex items-center justify-center font-display font-extrabold text-sm group-hover:bg-[#FF5A1F] transition-colors duration-200">
+                TG
+              </div>
+              <span className="font-display font-extrabold text-base tracking-tight hidden sm:inline">
+                Twiggy<span className="text-[#FF5A1F]">.genie</span>
+              </span>
+            </button>
 
-          {/* Center Nav */}
-          <nav className="flex items-center gap-1.5">
+            <div className="hidden md:flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-100 text-xs font-semibold text-neutral-700">
+              <span className="text-[#FF5A1F]"><Icon.Pin /></span>
+              <span>{filters.city}</span>
+            </div>
+          </div>
+
+          {/* Center Segmented Nav */}
+          <nav className="flex items-center bg-neutral-100/90 p-1 rounded-xl text-xs font-bold">
+            <button
+              onClick={() => {
+                setPage("home");
+                setSelectedMenu(null);
+              }}
+              className={`px-3 py-1.5 rounded-lg transition-all duration-200 ${
+                page === "home" ? "bg-white text-[#141413] shadow-xs" : "text-neutral-500 hover:text-neutral-900"
+              }`}
+            >
+              Home
+            </button>
             <button
               onClick={() => {
                 setPage("explore");
                 setSelectedMenu(null);
               }}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold transition ${
+              className={`px-3 py-1.5 rounded-lg transition-all duration-200 ${
                 page === "explore" || page === "menu"
-                  ? "bg-orange-50 text-[#EA580C]"
-                  : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                  ? "bg-white text-[#141413] shadow-xs"
+                  : "text-neutral-500 hover:text-neutral-900"
               }`}
             >
-              <Icon.Search className="w-4 h-4" />
-              <span>Explore</span>
+              Explore
             </button>
-
             <button
               onClick={() => openGenieOrAuth()}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold transition ${
+              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg transition-all duration-200 ${
                 drawer === "genie"
-                  ? "bg-orange-50 text-[#EA580C]"
-                  : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                  ? "bg-[#FF5A1F] text-white shadow-xs"
+                  : "text-[#FF5A1F] hover:bg-orange-50"
               }`}
             >
-              <Icon.Sparkles className="w-4 h-4 text-[#EA580C]" />
-              <span>Genie AI</span>
+              <Icon.Sparkles className="w-3.5 h-3.5" />
+              <span>Genie</span>
             </button>
-
-            {profile && (
-              <button
-                onClick={() => setDrawer(drawer === "orders" ? null : "orders")}
-                className="relative flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 transition"
-              >
-                <span>Orders</span>
-                {activeOrder && !["DELIVERED", "CANCELLED"].includes(activeOrder.status) && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                )}
-              </button>
-            )}
           </nav>
 
-          {/* Right Auth / User Controls */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Right Controls */}
+          <div className="flex items-center gap-2">
             {profile ? (
               <>
                 <button
+                  onClick={() => setDrawer(drawer === "orders" ? null : "orders")}
+                  className="relative hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-neutral-600 hover:bg-neutral-100 transition"
+                >
+                  <span>Orders</span>
+                  {activeOrder && !["DELIVERED", "CANCELLED"].includes(activeOrder.status) && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  )}
+                </button>
+                <button
                   onClick={() => openCheckout()}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-orange-50 text-neutral-800 font-bold text-xs transition"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-neutral-100 text-xs font-bold transition"
                 >
                   <Icon.Bag />
-                  <span className="hidden sm:inline">Cart</span>
                   {cartItemCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] leading-none">
                       {cartItemCount}
@@ -979,18 +1022,18 @@ export default function App() {
                 </button>
                 <button
                   onClick={openProfileDrawer}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 hover:border-[#EA580C] text-xs font-bold text-neutral-800 transition"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-neutral-100 hover:bg-neutral-200/80 text-xs font-bold transition"
                 >
-                  <Icon.User />
-                  <span className="hidden sm:inline max-w-[90px] truncate">{profile.full_name}</span>
+                  <Icon.User className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline max-w-[80px] truncate">{profile.full_name}</span>
                 </button>
                 <button
                   onClick={() => setDrawer(drawer === "trace" ? null : "trace")}
                   title="Live MCP Tool Trace"
-                  className="hidden sm:flex items-center gap-1 px-2.5 py-2 rounded-xl text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 text-xs font-mono"
+                  className="hidden md:flex items-center gap-1 px-2 py-1.5 rounded-xl text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 text-[11px] font-mono transition"
                 >
-                  <Icon.Terminal />
-                  {toolTrace.length > 0 && <span className="text-[10px] font-bold">{toolTrace.length}</span>}
+                  <Icon.Terminal className="w-3.5 h-3.5" />
+                  {toolTrace.length > 0 && <span>{toolTrace.length}</span>}
                 </button>
               </>
             ) : (
@@ -1001,7 +1044,7 @@ export default function App() {
                     setAuthErr("");
                     setDrawer("auth");
                   }}
-                  className="px-3.5 py-2 rounded-xl text-sm font-semibold text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100 transition"
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition"
                 >
                   Log in
                 </button>
@@ -1011,292 +1054,395 @@ export default function App() {
                     setAuthErr("");
                     setDrawer("auth");
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#EA580C] hover:bg-[#D94A0B] text-white text-sm font-bold shadow-sm shadow-orange-200 transition"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#141413] hover:bg-[#FF5A1F] text-white text-xs font-bold transition-colors duration-200 active:scale-95"
                 >
                   Sign up
                 </button>
               </>
             )}
           </div>
-        </div>
-      </header>
+        </header>
+      </div>
 
-      {/* Active Safety Guardrail Strip (when signed in with restrictions) */}
+      {/* Active Safety Banner */}
       {profile && (profile.diet !== "nonveg" || (profile.allergens && profile.allergens.length > 0)) && (
-        <div className="bg-emerald-50/90 border-b border-emerald-200/70">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-3 animate-fade-up">
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 text-emerald-900">
               <span className="text-emerald-600"><Icon.Shield /></span>
-              <span className="font-bold">Safety Guardrails Active:</span>
-              <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 font-semibold uppercase">
+              <span className="font-bold">Guardrails Active:</span>
+              <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 font-bold uppercase text-[11px]">
                 {profile.diet}
               </span>
               {(profile.allergens || []).map((a) => (
-                <span key={a} className="px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 font-semibold">
+                <span key={a} className="px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 font-bold text-[11px]">
                   No {a.replace("_", " ")}
                 </span>
               ))}
             </div>
             <button onClick={openProfileDrawer} className="text-emerald-700 font-bold hover:underline">
-              Edit preferences
+              Customize
             </button>
           </div>
         </div>
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          PAGE 1: HOME LANDING HERO
+          PAGE 1: COMMAND-FIRST HOME PAGE (Distinct Original Layout)
       ══════════════════════════════════════════════════════════════ */}
       {page === "home" && (
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-16 pb-28">
-          <section className="grid lg:grid-cols-12 gap-10 items-center">
-            {/* Left Copy + Genie Prompt Bar */}
-            <div className="lg:col-span-6 space-y-6">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-50 border border-orange-200/70 text-[#EA580C] text-xs font-bold">
-                <Icon.Sparkles className="w-3.5 h-3.5" />
-                <span>AI-Native · Allergen-Safe · MCP Powered</span>
-              </div>
-
-              <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] text-neutral-900">
-                Crave in plain English.{" "}
-                <span className="text-[#EA580C] block mt-1">Order with zero worry.</span>
-              </h1>
-
-              <p className="text-neutral-600 text-[15px] leading-relaxed max-w-lg">
-                Tell Twiggy Genie your spice level, diet, allergies, ETA, and budget. Every item is verified
-                deterministically in Python before it touches your cart—and placed only after your explicit checkout confirmation.
-              </p>
-
-              {/* Inline Genie Input Bar (routes to Login/Signup if logged out!) */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = heroInput.trim() || "Find spicy veg dishes under ₹300 in 30 mins";
-                  setHeroInput("");
-                  openGenieOrAuth(q);
-                }}
-                className="bg-white rounded-2xl p-2 shadow-lg shadow-orange-950/5 border border-orange-100 flex items-center gap-2"
-              >
-                <input
-                  value={heroInput}
-                  onChange={(e) => setHeroInput(e.target.value)}
-                  placeholder="What are you craving? e.g. Spicy veg under ₹300, no peanuts"
-                  className="flex-1 px-3.5 py-2.5 text-sm bg-transparent focus:outline-none text-neutral-800 placeholder:text-neutral-400"
-                />
-                <button
-                  type="submit"
-                  className="shrink-0 px-5 py-2.5 rounded-xl bg-[#EA580C] hover:bg-[#D94A0B] text-white font-bold text-sm shadow-sm transition"
-                >
-                  Ask Genie →
-                </button>
-              </form>
-
-              {/* Quick Craving Chips */}
-              <div className="flex flex-wrap gap-2">
-                {HERO_CHIPS.map((chip) => (
-                  <button
-                    key={chip}
-                    onClick={() => openGenieOrAuth(chip)}
-                    className="px-3.5 py-1.5 rounded-full bg-white border border-neutral-200 hover:border-[#EA580C] hover:text-[#EA580C] text-xs font-medium text-neutral-600 shadow-2xs transition"
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
+        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-10 pb-28 space-y-14">
+          {/* Centered Command Hero */}
+          <section className="text-center max-w-3xl mx-auto space-y-6 animate-fade-up">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-neutral-200/90 shadow-2xs text-xs font-semibold text-neutral-600">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>{getGreeting()} in {filters.city} · 120 Verified Kitchens</span>
             </div>
 
-            {/* Right Visual Hero Food Card */}
-            <div className="lg:col-span-6">
-              <div className="relative rounded-3xl overflow-hidden shadow-2xl shadow-orange-950/15 border border-orange-100 bg-neutral-900 aspect-[4/3]">
-                <img
-                  src={HERO_PHOTO}
-                  alt="Fresh Hyderabadi Biryani"
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
-                <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur rounded-2xl p-4 shadow-lg flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                      <Icon.Shield className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-extrabold text-neutral-900">Hard Guardrails Active</div>
-                      <div className="text-[11px] text-neutral-500">
-                        Allergens, Diet, Budget &amp; 5-min Confirmation
-                      </div>
-                    </div>
-                  </div>
-                  <span className="shrink-0 px-2.5 py-1 rounded-full bg-orange-50 text-[#EA580C] text-[11px] font-extrabold">
-                    8 MCP Tools
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
+            <h1 className="font-display text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.05] text-[#141413]">
+              Describe your craving.{" "}
+              <span className="bg-gradient-to-r from-[#FF5A1F] to-[#FF8A00] bg-clip-text text-transparent">
+                Genie handles the rest.
+              </span>
+            </h1>
 
-          {/* Featured Restaurants Strip on Home */}
-          <section className="space-y-5">
-            <div className="flex items-end justify-between">
-              <div>
-                <h2 className="text-2xl font-extrabold text-neutral-900">
-                  Popular in {filters.city}
-                </h2>
-                <p className="text-xs text-neutral-500 mt-0.5">
-                  Browse verified restaurants or filter by spice, diet, price &amp; ETA
-                </p>
-              </div>
-              <button
-                onClick={() => setPage("explore")}
-                className="text-sm font-bold text-[#EA580C] hover:underline"
-              >
-                Explore all restaurants →
-              </button>
-            </div>
+            <p className="text-neutral-500 text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
+              Ask in English or Hinglish. Every dish is checked against your exact dietary profile and allergens
+              at the database layer—and never placed without your checkout review.
+            </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {restaurants.slice(0, 6).map((r) => (
-                <RestaurantCard key={r.id} r={r} onClick={() => openRestaurantMenu(r.id)} />
-              ))}
-            </div>
-          </section>
-        </main>
-      )}
-
-      {/* ══════════════════════════════════════════════════════════════
-          PAGE 2: EXPLORE RESTAURANTS (2-Row Full Filter Card)
-      ══════════════════════════════════════════════════════════════ */}
-      {page === "explore" && (
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6 pb-28">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-neutral-900">
-                Explore Restaurants
-              </h1>
-              <p className="text-sm text-neutral-500 mt-1">
-                Search across cities, cuisines, spice levels, ratings, and delivery ETA
-              </p>
-            </div>
-            <button
-              onClick={resetFilters}
-              className="text-xs font-bold text-[#EA580C] hover:underline"
+            {/* Wide Command Bar with Inline City Picker */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = heroInput.trim();
+                setHeroInput("");
+                openGenieOrAuth(q || null);
+              }}
+              className="bg-white rounded-2xl p-2 shadow-[0_14px_40px_rgba(20,20,19,0.08)] border border-neutral-200/90 focus-within:border-[#FF5A1F] focus-within:ring-4 focus-within:ring-[#FF5A1F]/10 transition-all duration-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
             >
-              Reset filters
-            </button>
-          </div>
-
-          {/* 2-Row Filter Card */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-neutral-200/80 space-y-3">
-            {/* Row 1: Search | City | Cuisine */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="md:col-span-6 relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400">
-                  <Icon.Search />
-                </span>
-                <input
-                  value={filters.query}
-                  onChange={(e) => setFilters({ ...filters, query: e.target.value })}
-                  placeholder="Search dishes, biryani, dosa, paneer..."
-                  className="w-full bg-neutral-50/70 focus:bg-white border border-neutral-200 focus:border-[#EA580C] rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none"
-                />
-              </div>
-              <div className="md:col-span-3">
+              <div className="flex items-center gap-1.5 px-3 py-2 sm:py-0 sm:border-r border-neutral-200 shrink-0">
+                <span className="text-[#FF5A1F]"><Icon.Pin /></span>
                 <select
                   value={filters.city}
                   onChange={(e) => setFilters({ ...filters, city: e.target.value })}
-                  className="w-full bg-neutral-50/70 border border-neutral-200 focus:border-[#EA580C] rounded-xl px-3.5 py-2.5 text-sm font-medium focus:outline-none"
+                  className="bg-transparent text-xs font-bold text-neutral-800 focus:outline-none cursor-pointer"
                 >
                   {CITIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
               </div>
-              <div className="md:col-span-3">
-                <select
-                  value={filters.cuisine}
-                  onChange={(e) => setFilters({ ...filters, cuisine: e.target.value })}
-                  className="w-full bg-neutral-50/70 border border-neutral-200 focus:border-[#EA580C] rounded-xl px-3.5 py-2.5 text-sm font-medium focus:outline-none"
+              <input
+                value={heroInput}
+                onChange={(e) => setHeroInput(e.target.value)}
+                placeholder="Try: Spicy veg dinner under ₹300 arriving in 30 mins..."
+                className="flex-1 px-3 py-2.5 text-sm bg-transparent focus:outline-none placeholder:text-neutral-400"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-[#FF5A1F] hover:bg-[#E04810] text-white font-bold text-sm shadow-sm transition-all duration-200 active:scale-95"
+              >
+                <Icon.Sparkles className="w-4 h-4" />
+                <span>Ask Genie</span>
+              </button>
+            </form>
+
+            {/* Quick Craving Chips */}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {HERO_CHIPS.map((c) => (
+                <button
+                  key={c.label}
+                  onClick={() => openGenieOrAuth(c.prompt)}
+                  className="px-3.5 py-2 rounded-full bg-white border border-neutral-200/90 hover:border-[#FF5A1F] hover:-translate-y-0.5 text-xs font-semibold text-neutral-700 shadow-2xs transition-all duration-200"
                 >
-                  {CUISINES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Swiggy-Style Circular Visual Cuisine Strip */}
+          <section className="space-y-4 animate-fade-up" style={{ animationDelay: "80ms" }}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-xl font-extrabold">What are you in the mood for?</h2>
+              <button
+                onClick={() => setPage("explore")}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#FF5A1F] hover:gap-2 transition-all"
+              >
+                <span>See all kitchens</span>
+                <Icon.ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
 
-            {/* Row 2: Diet | Spice Level | Max Price | Max ETA | Open now */}
-            <div className="grid grid-cols-2 md:grid-cols-12 gap-3 items-center">
-              <div className="col-span-1 md:col-span-3">
-                <select
-                  value={filters.diet}
-                  onChange={(e) => setFilters({ ...filters, diet: e.target.value })}
-                  className="w-full bg-neutral-50/70 border border-neutral-200 focus:border-[#EA580C] rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none"
+            <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
+              {CUISINES.filter((c) => c.name !== "All").map((c) => (
+                <button
+                  key={c.name}
+                  onClick={() => {
+                    setFilters((prev) => ({ ...prev, cuisine: c.name }));
+                    setPage("explore");
+                  }}
+                  className="group shrink-0 w-28 flex flex-col items-center gap-2"
                 >
-                  {DIET_OPTIONS.map((d) => (
-                    <option key={d.id} value={d.id}>{d.label}</option>
+                  <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-white shadow-md group-hover:shadow-xl group-hover:scale-105 group-hover:border-[#FF5A1F] transition-all duration-300 bg-neutral-200">
+                    <img src={c.img} alt={c.name} className="w-full h-full object-cover" />
+                  </div>
+                  <span className="text-xs font-bold text-neutral-700 group-hover:text-[#FF5A1F] transition-colors">
+                    {c.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* 3-Card Trust / Architecture Bento Strip */}
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-fade-up" style={{ animationDelay: "140ms" }}>
+            {[
+              {
+                tag: "01 · DB GUARDRAILS",
+                title: "Allergen & Diet Hard-Blocks",
+                desc: "Jain, Veg, Eggetarian & 7 allergens enforced in Postgres before any item can enter your cart.",
+              },
+              {
+                tag: "02 · VERIFIED CHECKOUT",
+                title: "No Accidental Orders",
+                desc: "Every cart locks a 5-minute snapshot hash. Review address, items & payment before confirming.",
+              },
+              {
+                tag: "03 · LIVE TRACKING",
+                title: "8 MCP Tools + Real-Time SSE",
+                desc: "Watch Genie's exact tool calls live and track every stage from Kitchen Accepted to Delivered.",
+              },
+            ].map((card) => (
+              <div
+                key={card.tag}
+                className="bg-white rounded-2xl p-5 border border-neutral-200/80 shadow-2xs hover:shadow-md transition-shadow duration-200"
+              >
+                <div className="text-[10px] font-extrabold tracking-widest text-[#FF5A1F]">{card.tag}</div>
+                <h3 className="font-display font-bold text-base mt-1.5 text-[#141413]">{card.title}</h3>
+                <p className="text-xs text-neutral-500 mt-1 leading-relaxed">{card.desc}</p>
+              </div>
+            ))}
+          </section>
+
+          {/* Trending Restaurants in City */}
+          <section className="space-y-5 animate-fade-up" style={{ animationDelay: "200ms" }}>
+            <div className="flex items-end justify-between">
+              <div>
+                <h2 className="font-display text-2xl font-extrabold">Top Kitchens in {filters.city}</h2>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Handpicked open restaurants with verified menus and fast delivery
+                </p>
+              </div>
+              <button
+                onClick={() => setPage("explore")}
+                className="px-4 py-2 rounded-xl bg-white border border-neutral-200 hover:border-[#141413] text-xs font-bold transition"
+              >
+                Open Explore →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {loadingRestaurants && restaurants.length === 0
+                ? Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />)
+                : restaurants.slice(0, 6).map((r, idx) => (
+                    <RestaurantCard
+                      key={r.id}
+                      r={r}
+                      delay={idx * 45}
+                      onClick={() => openRestaurantMenu(r.id)}
+                    />
                   ))}
-                </select>
-              </div>
-              <div className="col-span-1 md:col-span-3">
-                <select
-                  value={filters.spice}
-                  onChange={(e) => setFilters({ ...filters, spice: e.target.value })}
-                  className="w-full bg-neutral-50/70 border border-neutral-200 focus:border-[#EA580C] rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none"
-                >
-                  {SPICE_OPTIONS.map((s) => (
-                    <option key={s.id} value={s.id}>{s.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="col-span-1 md:col-span-2">
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════
+          PAGE 2: CHIP-DRIVEN EXPLORE MARKETPLACE
+      ══════════════════════════════════════════════════════════════ */}
+      {page === "explore" && (
+        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-8 pb-28 space-y-6">
+          {/* Header + Search Bar */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 animate-fade-up">
+            <div>
+              <h1 className="font-display text-3xl font-extrabold tracking-tight">
+                Explore {filters.city}
+              </h1>
+              <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
+                Multi-word dish &amp; restaurant search with instant dietary, spice, price, and ETA filters
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 w-full md:w-auto">
+              <div className="relative flex-1 md:w-80">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400">
+                  <Icon.Search />
+                </span>
                 <input
-                  type="number"
-                  min="50"
-                  value={filters.maxPrice}
-                  onChange={(e) => setFilters({ ...filters, maxPrice: e.target.value })}
-                  placeholder="Max price (₹)"
-                  className="w-full bg-neutral-50/70 focus:bg-white border border-neutral-200 focus:border-[#EA580C] rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none"
+                  value={filters.query}
+                  onChange={(e) => setFilters({ ...filters, query: e.target.value })}
+                  placeholder="Search masala dosa, biryani, paneer..."
+                  className="w-full bg-white border border-neutral-200 focus:border-[#FF5A1F] rounded-xl pl-10 pr-4 py-2.5 text-sm shadow-2xs focus:outline-none transition"
                 />
               </div>
-              <div className="col-span-1 md:col-span-2">
-                <input
-                  type="number"
-                  min="10"
-                  value={filters.maxEta}
-                  onChange={(e) => setFilters({ ...filters, maxEta: e.target.value })}
-                  placeholder="Max ETA (m)"
-                  className="w-full bg-neutral-50/70 focus:bg-white border border-neutral-200 focus:border-[#EA580C] rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none"
-                />
-              </div>
-              <label className="col-span-2 md:col-span-2 flex items-center gap-2 text-xs sm:text-sm font-medium text-neutral-700 cursor-pointer select-none pl-1">
-                <input
-                  type="checkbox"
-                  checked={filters.onlyOpen}
-                  onChange={(e) => setFilters({ ...filters, onlyOpen: e.target.checked })}
-                  className="w-4 h-4 rounded accent-[#EA580C]"
-                />
-                <span>Open now</span>
-              </label>
+              <select
+                value={filters.city}
+                onChange={(e) => setFilters({ ...filters, city: e.target.value })}
+                className="bg-white border border-neutral-200 focus:border-[#FF5A1F] rounded-xl px-3 py-2.5 text-sm font-bold shadow-2xs focus:outline-none cursor-pointer"
+              >
+                {CITIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
             </div>
           </div>
 
-          {/* Count + Grid */}
-          <div className="text-xs font-semibold text-neutral-500">
-            {loadingRestaurants ? "Searching restaurants..." : `${restaurants.length} restaurant(s) found`}
+          {/* Horizontal Cuisine Chips */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 animate-fade-up" style={{ animationDelay: "50ms" }}>
+            {CUISINES.map((c) => {
+              const active = filters.cuisine === c.name;
+              return (
+                <button
+                  key={c.name}
+                  onClick={() => setFilters({ ...filters, cuisine: c.name })}
+                  className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold border transition-all duration-200 ${
+                    active
+                      ? "bg-[#141413] text-white border-[#141413] shadow-sm scale-[1.02]"
+                      : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
+                  }`}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Interactive Pill Filter Bar */}
+          <div
+            className="bg-white rounded-2xl p-3.5 border border-neutral-200/80 shadow-2xs flex flex-wrap items-center gap-2.5 text-xs animate-fade-up"
+            style={{ animationDelay: "90ms" }}
+          >
+            {/* Spice Segmented Pills */}
+            <div className="inline-flex items-center bg-neutral-100 p-0.5 rounded-xl font-bold">
+              {[
+                ["any", "Any Spice"],
+                ["mild", "Mild"],
+                ["medium", "Medium"],
+                ["spicy", "🌶️ Spicy"],
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  onClick={() => setFilters({ ...filters, spice: id })}
+                  className={`px-2.5 py-1.5 rounded-lg transition-all ${
+                    filters.spice === id ? "bg-white text-[#FF5A1F] shadow-2xs" : "text-neutral-500 hover:text-neutral-900"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Diet Select */}
+            <select
+              value={filters.diet}
+              onChange={(e) => setFilters({ ...filters, diet: e.target.value })}
+              className="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 font-bold text-neutral-700 focus:outline-none focus:border-[#FF5A1F]"
+            >
+              <option value="">Diet: Profile Default</option>
+              <option value="veg">Pure Veg</option>
+              <option value="jain">Jain Only</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-Veg</option>
+            </select>
+
+            {/* Quick Budget & Fast Inputs */}
+            <input
+              type="number"
+              min="50"
+              value={filters.maxPrice}
+              onChange={(e) => setFilters({ ...filters, maxPrice: e.target.value })}
+              placeholder="Max ₹"
+              className="w-24 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 font-semibold focus:outline-none focus:border-[#FF5A1F]"
+            />
+            <input
+              type="number"
+              min="10"
+              value={filters.maxEta}
+              onChange={(e) => setFilters({ ...filters, maxEta: e.target.value })}
+              placeholder="Max ETA (m)"
+              className="w-28 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 font-semibold focus:outline-none focus:border-[#FF5A1F]"
+            />
+
+            {/* Open Now Toggle Switch */}
+            <label className="inline-flex items-center gap-2 cursor-pointer select-none font-bold text-neutral-700 ml-1">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={filters.onlyOpen}
+                onClick={() => setFilters({ ...filters, onlyOpen: !filters.onlyOpen })}
+                className={`w-9 h-5 rounded-full transition-colors p-0.5 ${
+                  filters.onlyOpen ? "bg-emerald-600" : "bg-neutral-300"
+                }`}
+              >
+                <span
+                  className={`block w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${
+                    filters.onlyOpen ? "translate-x-4" : "translate-x-0"
+                  }`}
+                />
+              </button>
+              <span>Open now</span>
+            </label>
+
+            <button
+              onClick={resetFilters}
+              className="ml-auto text-[#FF5A1F] font-bold hover:underline px-2"
+            >
+              Reset
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between text-xs font-semibold text-neutral-500">
+            <span>
+              {loadingRestaurants ? "Finding kitchens..." : `${restaurants.length} matching restaurant(s)`}
+            </span>
+            <button
+              onClick={() => openGenieOrAuth("Help me pick the best option from these restaurants")}
+              className="text-[#FF5A1F] font-bold hover:underline"
+            >
+              Can&apos;t decide? Ask Genie →
+            </button>
           </div>
 
           {loadingMenu ? (
-            <div className="py-16 text-center text-sm text-neutral-500">Loading menu...</div>
-          ) : restaurants.length === 0 && !loadingRestaurants ? (
-            <div className="bg-white rounded-3xl p-12 text-center border border-neutral-200 space-y-2">
-              <p className="font-bold text-neutral-800">No restaurants match your current filters</p>
-              <button onClick={resetFilters} className="text-xs font-bold text-[#EA580C] hover:underline">
-                Reset all filters
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />)}
+            </div>
+          ) : loadingRestaurants ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />)}
+            </div>
+          ) : restaurants.length === 0 ? (
+            <div className="bg-white rounded-3xl p-12 text-center border border-neutral-200 space-y-2 animate-fade-up">
+              <p className="font-display font-bold text-lg text-neutral-800">No restaurants match these filters</p>
+              <p className="text-xs text-neutral-500">Try broadening your price cap, spice level, or query.</p>
+              <button
+                onClick={resetFilters}
+                className="mt-2 px-4 py-2 rounded-xl bg-[#141413] text-white text-xs font-bold"
+              >
+                Reset filters
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {restaurants.map((r) => (
-                <RestaurantCard key={r.id} r={r} onClick={() => openRestaurantMenu(r.id)} />
+              {restaurants.map((r, idx) => (
+                <RestaurantCard
+                  key={r.id}
+                  r={r}
+                  delay={Math.min(idx * 35, 280)}
+                  onClick={() => openRestaurantMenu(r.id)}
+                />
               ))}
             </div>
           )}
@@ -1307,22 +1453,22 @@ export default function App() {
           PAGE 3: RESTAURANT MENU VIEW
       ══════════════════════════════════════════════════════════════ */}
       {page === "menu" && selectedMenu && (
-        <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6 pb-28">
+        <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-8 pb-28 space-y-6 animate-fade-up">
           <button
             onClick={() => setPage("explore")}
-            className="text-xs font-bold text-neutral-500 hover:text-[#EA580C]"
+            className="text-xs font-bold text-neutral-500 hover:text-[#FF5A1F] transition"
           >
-            ← Back to Explore Restaurants
+            ← Back to Explore
           </button>
 
-          <div className="bg-white rounded-3xl p-6 shadow-sm border border-neutral-200/80 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-white rounded-3xl p-6 shadow-xs border border-neutral-200/80 flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
                   {selectedMenu.restaurant.name}
                 </h1>
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
                     selectedMenu.restaurant.is_open
                       ? "bg-emerald-100 text-emerald-700"
                       : "bg-red-100 text-red-700"
@@ -1336,14 +1482,16 @@ export default function App() {
                 {selectedMenu.restaurant.open_hours}
               </p>
             </div>
-            <div className="bg-emerald-600 text-white px-4 py-2 rounded-2xl text-center">
+            <div className="bg-emerald-600 text-white px-4 py-2 rounded-2xl text-center shadow-xs">
               <div className="text-lg font-extrabold leading-none">★ {selectedMenu.restaurant.rating}</div>
               <div className="text-[10px] text-emerald-100 mt-1">Verified</div>
             </div>
           </div>
 
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-extrabold">Safe Menu ({filteredMenuDishes.length})</h2>
+            <h2 className="font-display text-lg font-extrabold">
+              Safe Menu ({filteredMenuDishes.length})
+            </h2>
             <div className="relative w-64">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400">
                 <Icon.Search />
@@ -1351,17 +1499,21 @@ export default function App() {
               <input
                 value={menuSearch}
                 onChange={(e) => setMenuSearch(e.target.value)}
-                placeholder="Filter dishes..."
-                className="w-full bg-white border border-neutral-200 rounded-xl pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:border-[#EA580C]"
+                placeholder="Search dishes..."
+                className="w-full bg-white border border-neutral-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:border-[#FF5A1F]"
               />
             </div>
           </div>
 
           <div className="bg-white rounded-3xl border border-neutral-200/80 divide-y divide-neutral-100 overflow-hidden shadow-xs">
-            {filteredMenuDishes.map((dish) => {
+            {filteredMenuDishes.map((dish, idx) => {
               const qty = cartQtyMap[dish.id] || 0;
               return (
-                <div key={dish.id} className="p-5 hover:bg-orange-50/20 transition flex items-center justify-between gap-4">
+                <div
+                  key={dish.id}
+                  style={{ animationDelay: `${Math.min(idx * 25, 250)}ms` }}
+                  className="animate-fade-up p-5 hover:bg-neutral-50/80 transition flex items-center justify-between gap-4"
+                >
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <VegMark vegType={dish.veg_type} />
@@ -1377,7 +1529,7 @@ export default function App() {
                       <span className="text-emerald-700 font-semibold">★ {dish.rating}</span>
                       <span>{dish.prep_minutes}m prep</span>
                       {dish.spice_level > 0 && (
-                        <span className="text-[#EA580C] font-semibold">Spice {dish.spice_level}/5</span>
+                        <span className="text-[#FF5A1F] font-semibold">Spice {dish.spice_level}/5</span>
                       )}
                     </div>
                     {dish.allergens?.length > 0 && (
@@ -1392,12 +1544,12 @@ export default function App() {
                       <button
                         disabled={!selectedMenu.restaurant.is_open}
                         onClick={() => updateCartQty(dish.id, 1)}
-                        className="w-24 py-2 rounded-xl bg-white border border-neutral-300 text-emerald-600 hover:bg-emerald-50 font-extrabold text-xs tracking-wider disabled:opacity-40 transition"
+                        className="w-24 py-2 rounded-xl bg-white border border-neutral-300 text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 font-extrabold text-xs tracking-wider disabled:opacity-40 transition-all active:scale-95"
                       >
                         ADD
                       </button>
                     ) : (
-                      <div className="w-24 inline-flex items-center justify-between rounded-xl bg-emerald-600 text-white font-extrabold text-xs overflow-hidden">
+                      <div className="w-24 inline-flex items-center justify-between rounded-xl bg-emerald-600 text-white font-extrabold text-xs overflow-hidden shadow-xs">
                         <button onClick={() => updateCartQty(dish.id, qty - 1)} className="px-2.5 py-2 hover:bg-emerald-700">
                           −
                         </button>
@@ -1415,37 +1567,40 @@ export default function App() {
         </main>
       )}
 
-      {/* ── FLOATING BOTTOM CART BAR ── */}
+      {/* ── ANIMATED FLOATING CART BAR ── */}
       {cart && !cart.empty && drawer !== "checkout" && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl">
+        <div className="animate-cart-bar fixed bottom-5 left-1/2 z-30 w-[calc(100%-2rem)] max-w-xl">
           <button
             onClick={() => openCheckout()}
-            className="w-full bg-[#1BA672] hover:bg-[#169162] text-white rounded-2xl px-5 py-3.5 shadow-xl flex items-center justify-between transition"
+            className="w-full bg-[#141413] hover:bg-[#242422] text-white rounded-2xl px-5 py-3.5 shadow-2xl flex items-center justify-between transition-all active:scale-[0.99]"
           >
             <div className="text-left">
               <div className="text-sm font-extrabold">
-                {cartItemCount} {cartItemCount === 1 ? "item" : "items"} | ₹{cart.total}
+                {cartItemCount} {cartItemCount === 1 ? "item" : "items"} · ₹{cart.total}
               </div>
-              <div className="text-[11px] text-emerald-100">
-                {cart.restaurant?.name} • ETA ~{cart.eta_minutes} mins
+              <div className="text-[11px] text-neutral-400">
+                {cart.restaurant?.name} · ETA ~{cart.eta_minutes} mins
               </div>
             </div>
-            <span className="font-extrabold text-xs uppercase tracking-wider bg-white/15 px-3 py-1.5 rounded-xl">
-              Review &amp; Checkout →
+            <span className="font-extrabold text-xs bg-[#FF5A1F] px-3.5 py-2 rounded-xl">
+              Checkout →
             </span>
           </button>
         </div>
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          SLIDE-OVER DRAWERS
+          ANIMATED SLIDE-OVER DRAWERS
       ══════════════════════════════════════════════════════════════ */}
       {drawer && (
         <div className="fixed inset-0 z-40 flex justify-end">
-          <div onClick={() => setDrawer(null)} className="fixed inset-0 bg-black/35 backdrop-blur-[1px]" />
+          <div
+            onClick={() => setDrawer(null)}
+            className="animate-backdrop fixed inset-0 bg-black/35 backdrop-blur-[2px]"
+          />
 
           <div
-            className={`relative z-50 w-full ${
+            className={`animate-drawer relative z-50 w-full ${
               drawer === "genie" ? "max-w-lg" : "max-w-md"
             } bg-white h-full shadow-2xl flex flex-col overflow-hidden`}
           >
@@ -1454,16 +1609,16 @@ export default function App() {
               <div className="flex flex-col h-full">
                 <div className="p-5 border-b border-neutral-200 flex items-center justify-between">
                   <div>
-                    <h2 className="text-lg font-extrabold">
-                      {authTab === "login" ? "Welcome back" : "Create your Twiggy account"}
+                    <h2 className="font-display text-xl font-extrabold">
+                      {authTab === "login" ? "Log in to Twiggy" : "Create your account"}
                     </h2>
                     <p className="text-xs text-neutral-500">
                       {pendingPrompt
-                        ? "Log in or sign up to send your request to Genie AI"
+                        ? "Sign in to send your craving straight to Genie AI"
                         : "Save your city, diet & allergen guardrails"}
                     </p>
                   </div>
-                  <button onClick={() => setDrawer(null)} className="p-1 text-neutral-400 hover:text-neutral-900">
+                  <button onClick={() => setDrawer(null)} className="p-1.5 rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900">
                     <Icon.X />
                   </button>
                 </div>
@@ -1471,7 +1626,7 @@ export default function App() {
                 <div className="p-6 space-y-5 overflow-y-auto flex-1">
                   {pendingPrompt && (
                     <div className="p-3 rounded-xl bg-orange-50 border border-orange-200 text-xs text-orange-900">
-                      <span className="font-bold">Queued for Genie:</span> &ldquo;{pendingPrompt}&rdquo;
+                      <span className="font-bold">Queued prompt:</span> &ldquo;{pendingPrompt}&rdquo;
                     </div>
                   )}
 
@@ -1487,8 +1642,8 @@ export default function App() {
                           setAuthTab(id);
                           setAuthErr("");
                         }}
-                        className={`py-2 rounded-lg transition ${
-                          authTab === id ? "bg-white text-[#EA580C] shadow-xs" : "text-neutral-500"
+                        className={`py-2 rounded-lg transition-all ${
+                          authTab === id ? "bg-white text-[#141413] shadow-xs" : "text-neutral-500"
                         }`}
                       >
                         {label}
@@ -1506,7 +1661,7 @@ export default function App() {
                             placeholder="e.g. Aviral Srivastav"
                             value={authForm.full_name}
                             onChange={(e) => setAuthForm({ ...authForm, full_name: e.target.value })}
-                            className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                            className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
@@ -1515,7 +1670,7 @@ export default function App() {
                             <select
                               value={authForm.city}
                               onChange={(e) => setAuthForm({ ...authForm, city: e.target.value })}
-                              className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                              className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                             >
                               {CITIES.map((c) => (
                                 <option key={c} value={c}>{c}</option>
@@ -1527,7 +1682,7 @@ export default function App() {
                             <select
                               value={authForm.diet}
                               onChange={(e) => setAuthForm({ ...authForm, diet: e.target.value })}
-                              className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                              className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                             >
                               {PROFILE_DIETS.map((d) => (
                                 <option key={d.id} value={d.id}>{d.label}</option>
@@ -1578,7 +1733,7 @@ export default function App() {
                         placeholder="you@example.com"
                         value={authForm.email}
                         onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
-                        className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                        className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                       />
                     </div>
                     <div>
@@ -1590,7 +1745,7 @@ export default function App() {
                         placeholder="Min 6 characters"
                         value={authForm.password}
                         onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
-                        className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                        className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                       />
                     </div>
 
@@ -1603,7 +1758,7 @@ export default function App() {
                     <button
                       type="submit"
                       disabled={authBusy}
-                      className="w-full py-3 rounded-xl bg-[#EA580C] hover:bg-[#D94A0B] disabled:opacity-50 text-white font-extrabold text-sm shadow-sm transition"
+                      className="w-full py-3 rounded-xl bg-[#FF5A1F] hover:bg-[#E04810] disabled:opacity-50 text-white font-extrabold text-sm shadow-sm transition active:scale-[0.99]"
                     >
                       {authBusy ? "Please wait..." : authTab === "login" ? "Log in" : "Create Account"}
                     </button>
@@ -1612,15 +1767,15 @@ export default function App() {
               </div>
             )}
 
-            {/* ── DRAWER 2: PROFILE & GUARDRAIL PREFERENCES ── */}
+            {/* ── DRAWER 2: PROFILE & SAFETY PREFERENCES ── */}
             {drawer === "profile" && profileDraft && (
               <div className="flex flex-col h-full">
                 <div className="p-5 border-b border-neutral-200 flex items-center justify-between">
                   <div>
-                    <h2 className="text-lg font-extrabold">Profile &amp; Safety Guardrails</h2>
+                    <h2 className="font-display text-xl font-extrabold">Profile &amp; Guardrails</h2>
                     <p className="text-xs text-neutral-500">Enforced across Explore, Cart &amp; Genie</p>
                   </div>
-                  <button onClick={() => setDrawer(null)} className="p-1 text-neutral-400 hover:text-neutral-900">
+                  <button onClick={() => setDrawer(null)} className="p-1.5 rounded-lg text-neutral-400 hover:bg-neutral-100">
                     <Icon.X />
                   </button>
                 </div>
@@ -1628,7 +1783,7 @@ export default function App() {
                 <form onSubmit={handleSaveProfile} className="p-5 space-y-4 overflow-y-auto flex-1 text-sm">
                   {profileStatus && (
                     <div
-                      className={`p-3 rounded-xl text-xs font-bold border ${
+                      className={`animate-msg p-3 rounded-xl text-xs font-bold border ${
                         profileStatus.ok
                           ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                           : "bg-red-50 border-red-200 text-red-700"
@@ -1643,7 +1798,7 @@ export default function App() {
                     <input
                       value={profileDraft.full_name}
                       onChange={(e) => setProfileDraft({ ...profileDraft, full_name: e.target.value })}
-                      className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                      className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                     />
                   </div>
 
@@ -1653,7 +1808,7 @@ export default function App() {
                       <select
                         value={profileDraft.city}
                         onChange={(e) => setProfileDraft({ ...profileDraft, city: e.target.value })}
-                        className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                        className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                       >
                         {CITIES.map((c) => (
                           <option key={c} value={c}>{c}</option>
@@ -1665,7 +1820,7 @@ export default function App() {
                       <select
                         value={profileDraft.diet}
                         onChange={(e) => setProfileDraft({ ...profileDraft, diet: e.target.value })}
-                        className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                        className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                       >
                         {PROFILE_DIETS.map((d) => (
                           <option key={d.id} value={d.id}>{d.label}</option>
@@ -1679,7 +1834,7 @@ export default function App() {
                     <input
                       value={profileDraft.address}
                       onChange={(e) => setProfileDraft({ ...profileDraft, address: e.target.value })}
-                      className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#EA580C]"
+                      className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#FF5A1F]"
                     />
                   </div>
 
@@ -1723,14 +1878,14 @@ export default function App() {
                       min="50"
                       value={profileDraft.default_budget}
                       onChange={(e) => setProfileDraft({ ...profileDraft, default_budget: e.target.value })}
-                      className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2 focus:outline-none focus:border-[#EA580C]"
+                      className="w-full mt-1 bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2 focus:outline-none focus:border-[#FF5A1F]"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={savingProfile}
-                    className="w-full py-3 rounded-xl bg-[#EA580C] hover:bg-[#D94A0B] disabled:opacity-50 text-white font-extrabold text-sm"
+                    className="w-full py-3 rounded-xl bg-[#141413] hover:bg-[#FF5A1F] disabled:opacity-50 text-white font-extrabold text-sm transition-colors"
                   >
                     {savingProfile ? "Saving..." : "Save Preferences"}
                   </button>
@@ -1746,17 +1901,19 @@ export default function App() {
               </div>
             )}
 
-            {/* ── DRAWER 3: GENIE AI CHAT (Clean Markdown + Interactive Dish Cards + Preview Cards) ── */}
+            {/* ── DRAWER 3: GENIE AI CHAT ── */}
             {drawer === "genie" && (
               <div className="flex flex-col h-full">
-                <div className="p-4 border-b border-orange-200 flex items-center justify-between bg-[#EA580C] text-white">
+                <div className="p-4 border-b border-neutral-800 flex items-center justify-between bg-[#141413] text-white">
                   <div className="flex items-center gap-2.5">
-                    <Icon.Sparkles className="w-5 h-5" />
+                    <div className="w-8 h-8 rounded-xl bg-[#FF5A1F] flex items-center justify-center">
+                      <Icon.Sparkles className="w-4 h-4 text-white" />
+                    </div>
                     <div>
-                      <h2 className="text-sm font-extrabold">Twiggy Genie AI</h2>
-                      <p className="text-[11px] text-orange-100">
-                        {profile?.city} • {profile?.diet?.toUpperCase()}
-                        {profile?.allergens?.length > 0 ? ` • No ${profile.allergens.join(", ")}` : ""}
+                      <h2 className="font-display text-sm font-extrabold">Twiggy Genie</h2>
+                      <p className="text-[11px] text-neutral-400">
+                        {profile?.city} · {profile?.diet?.toUpperCase()}
+                        {profile?.allergens?.length > 0 ? ` · No ${profile.allergens.join(", ")}` : ""}
                       </p>
                     </div>
                   </div>
@@ -1768,29 +1925,118 @@ export default function App() {
                           {
                             role: "assistant",
                             content: "Fresh chat started! Tell me what you're craving.",
+                            tools: [],
                             recommendations: [],
                             preview: null,
                           },
                         ]);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold"
+                      className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold transition"
                     >
                       Reset
                     </button>
-                    <button onClick={() => setDrawer(null)} className="p-1 hover:bg-white/15 rounded-lg">
+                    <button onClick={() => setDrawer(null)} className="p-1 hover:bg-white/10 rounded-lg transition">
                       <Icon.X />
                     </button>
                   </div>
                 </div>
 
-                {/* Messages */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#FFFBF7]">
+                {/* Chat Transcript */}
+                <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#F7F7F5]">
+                  {/* G2: Preference Memory — Proactive 'Your Usual' Card */}
+                  {usuals.length > 0 && messages.length <= 2 && (
+                    <div className="animate-msg bg-white rounded-2xl border border-orange-200/80 p-3.5 shadow-2xs space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF5A1F]">
+                          ★ Your Usual
+                        </span>
+                        <span className="text-[10px] text-neutral-400 font-semibold">
+                          Ordered {usuals[0].order_count}× before
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-neutral-900 truncate">
+                            {usuals[0].name}
+                          </div>
+                          <div className="text-[11px] text-neutral-500 truncate">
+                            {usuals[0].restaurant_name} · ₹{usuals[0].price}
+                          </div>
+                        </div>
+                        <button
+                          disabled={streaming}
+                          onClick={() => sendMessage(`Order my usual ${usuals[0].name} from ${usuals[0].restaurant_name}`)}
+                          className="shrink-0 px-3 py-1.5 rounded-xl bg-[#141413] hover:bg-[#FF5A1F] text-white text-[11px] font-bold transition-colors"
+                        >
+                          Order usual →
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {messages.map((m, i) => (
-                    <div key={i} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+                    <div
+                      key={i}
+                      className={`animate-msg flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
+                    >
+                      {/* Inline compact MCP tool pills */}
+                      {m.role === "assistant" && m.tools?.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-1.5">
+                          {m.tools.map((t, tIdx) => (
+                            <span
+                              key={tIdx}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                                t.ok
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                                  : "bg-red-50 border-red-200 text-red-700"
+                              }`}
+                            >
+                              <span>{t.ok ? "✓" : "✕"}</span>
+                              <span>{t.tool}</span>
+                              <span className="opacity-60">{t.ms}ms</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {m.orderUpdate ? (
+                        <div className="w-full bg-white rounded-2xl border border-emerald-200/90 p-3.5 shadow-2xs space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-extrabold text-neutral-900">
+                              🛵 Live Update · {m.orderUpdate.order_code}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              m.orderUpdate.status === "DELIVERED"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : m.orderUpdate.status === "CANCELLED"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-orange-100 text-[#FF5A1F]"
+                            }`}>
+                              {m.orderUpdate.status.replaceAll("_", " ")}
+                            </span>
+                          </div>
+                          <div className="text-neutral-600 font-medium">
+                            {m.orderUpdate.label} ({m.orderUpdate.restaurant_name})
+                          </div>
+                          <div className="grid grid-cols-5 gap-1 pt-0.5">
+                            {STAGES.map((st, sIdx) => {
+                              const cur = STAGES.indexOf(m.orderUpdate.status);
+                              const active = m.orderUpdate.status !== "CANCELLED" && sIdx <= cur;
+                              return (
+                                <div
+                                  key={st}
+                                  className={`h-1.5 rounded-full transition-all ${
+                                    active ? "bg-emerald-500" : "bg-neutral-200"
+                                  }`}
+                                />
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : (
                       <div
-                        className={`max-w-[92%] rounded-2xl px-4 py-3 text-[13px] shadow-xs ${
+                        className={`max-w-[92%] rounded-2xl px-4 py-3 text-[13px] shadow-2xs ${
                           m.role === "user"
-                            ? "bg-[#EA580C] text-white rounded-br-sm"
+                            ? "bg-[#141413] text-white rounded-br-sm"
                             : "bg-white border border-neutral-200/80 text-neutral-800 rounded-bl-sm"
                         }`}
                       >
@@ -1798,13 +2044,18 @@ export default function App() {
                           m.role === "assistant" ? <ChatMarkdown text={m.content} /> : m.content
                         ) : (
                           <span className="inline-flex items-center gap-2 text-neutral-400 text-xs">
-                            <span className="w-2 h-2 rounded-full bg-[#EA580C] animate-pulse" />
-                            Searching safe menus via MCP...
+                            <span className="flex gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] animate-bounce" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] animate-bounce" style={{ animationDelay: "120ms" }} />
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] animate-bounce" style={{ animationDelay: "240ms" }} />
+                            </span>
+                            <span>Searching safe menus...</span>
                           </span>
                         )}
                       </div>
+                      )}
 
-                      {/* Interactive Dish Recommendation Cards (+ Add directly in chat!) */}
+                      {/* Interactive Dish Recommendation Cards */}
                       {m.recommendations?.length > 0 && (
                         <div className="mt-2.5 w-full space-y-2">
                           {m.recommendations.map((d) => {
@@ -1812,7 +2063,7 @@ export default function App() {
                             return (
                               <div
                                 key={d.dish_id}
-                                className="bg-white rounded-xl border border-neutral-200/90 p-3 flex items-center justify-between gap-3 shadow-2xs hover:border-orange-300 transition"
+                                className="animate-msg bg-white rounded-xl border border-neutral-200/90 p-3 flex items-center justify-between gap-3 shadow-2xs hover:border-[#FF5A1F]/50 transition"
                               >
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">
@@ -1825,15 +2076,15 @@ export default function App() {
                                     )}
                                   </div>
                                   <div className="text-[11px] text-neutral-500 mt-0.5 truncate">
-                                    {d.restaurant_name} • {d.eta_minutes}m • Spice {d.spice_level}/5
+                                    {d.restaurant_name} · {d.eta_minutes}m · Spice {d.spice_level}/5
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-2.5 shrink-0">
-                                  <span className="text-xs font-extrabold text-neutral-900">₹{d.price}</span>
+                                  <span className="text-xs font-extrabold">₹{d.price}</span>
                                   {qty === 0 ? (
                                     <button
                                       onClick={() => updateCartQty(d.dish_id, 1)}
-                                      className="px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-[#EA580C] text-[#EA580C] hover:text-white font-extrabold text-[11px] border border-orange-200 transition"
+                                      className="px-3 py-1.5 rounded-lg bg-[#FFF2EC] hover:bg-[#FF5A1F] text-[#FF5A1F] hover:text-white font-extrabold text-[11px] transition-all active:scale-95"
                                     >
                                       + Add
                                     </button>
@@ -1855,16 +2106,16 @@ export default function App() {
                         </div>
                       )}
 
-                      {/* Order Preview Card (Opens Real Checkout Drawer — never blind instant order!) */}
+                      {/* Order Preview Card -> Opens Real Checkout */}
                       {m.preview && (
-                        <div className="mt-2.5 w-full bg-white rounded-2xl border border-orange-200 shadow-sm overflow-hidden text-xs">
-                          <div className="bg-orange-50 px-3.5 py-2.5 flex items-center justify-between border-b border-orange-100">
-                            <span className="font-extrabold text-neutral-900">{m.preview.restaurant?.name}</span>
-                            <span className="text-[11px] font-bold text-[#EA580C]">
+                        <div className="animate-msg mt-2.5 w-full bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden text-xs">
+                          <div className="bg-[#141413] text-white px-4 py-2.5 flex items-center justify-between">
+                            <span className="font-extrabold">{m.preview.restaurant?.name}</span>
+                            <span className="text-[11px] font-bold text-[#FF8A5B]">
                               ETA ~{m.preview.eta_minutes}m
                             </span>
                           </div>
-                          <div className="p-3.5 space-y-2">
+                          <div className="p-4 space-y-2">
                             {(m.preview.items || []).map((it) => (
                               <div key={it.dish_id} className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1873,7 +2124,7 @@ export default function App() {
                                     {it.quantity}× {it.name}
                                   </span>
                                 </div>
-                                <span className="font-bold text-neutral-900 shrink-0">₹{it.line_total}</span>
+                                <span className="font-bold shrink-0">₹{it.line_total}</span>
                               </div>
                             ))}
                             <div className="pt-2 border-t border-neutral-100 flex items-center justify-between font-extrabold text-sm">
@@ -1882,7 +2133,7 @@ export default function App() {
                             </div>
                             <button
                               onClick={() => openCheckout(m.preview)}
-                              className="w-full mt-1 py-2.5 rounded-xl bg-[#1BA672] hover:bg-[#169162] text-white font-extrabold text-xs transition"
+                              className="w-full mt-1 py-2.5 rounded-xl bg-[#FF5A1F] hover:bg-[#E04810] text-white font-extrabold text-xs transition active:scale-[0.98]"
                             >
                               Review &amp; Checkout →
                             </button>
@@ -1894,19 +2145,7 @@ export default function App() {
                   <div ref={chatEndRef} />
                 </div>
 
-                {/* Quick Chips */}
-                <div className="px-3 py-2 flex gap-1.5 overflow-x-auto bg-white border-t border-neutral-100">
-                  {CHAT_CHIPS.map((q) => (
-                    <button
-                      key={q}
-                      disabled={streaming}
-                      onClick={() => sendMessage(q)}
-                      className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-orange-50 text-[#EA580C] hover:bg-orange-100"
-                    >
-                      {q}
-                    </button>
-                  ))}
-                </div>
+
 
                 {/* Composer */}
                 <form
@@ -1921,12 +2160,12 @@ export default function App() {
                     onChange={(e) => setChatInput(e.target.value)}
                     disabled={streaming}
                     placeholder="Ask Genie (English or Hinglish)..."
-                    className="flex-1 bg-neutral-100 focus:bg-white border border-transparent focus:border-[#EA580C] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none"
+                    className="flex-1 bg-neutral-100 focus:bg-white border border-transparent focus:border-[#FF5A1F] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none transition"
                   />
                   <button
                     type="submit"
                     disabled={streaming || !chatInput.trim()}
-                    className="px-4 py-2.5 rounded-xl bg-[#EA580C] hover:bg-[#D94A0B] disabled:opacity-40 text-white text-xs font-extrabold"
+                    className="px-4 py-2.5 rounded-xl bg-[#141413] hover:bg-[#FF5A1F] disabled:opacity-40 text-white text-xs font-extrabold transition-colors"
                   >
                     {streaming ? "..." : "Send"}
                   </button>
@@ -1939,37 +2178,35 @@ export default function App() {
               <div className="flex flex-col h-full">
                 <div className="p-5 border-b border-neutral-200 flex items-center justify-between">
                   <div>
-                    <h2 className="text-lg font-extrabold">Checkout</h2>
-                    <p className="text-xs text-neutral-500">Verify items, address &amp; payment before placing</p>
+                    <h2 className="font-display text-xl font-extrabold">Checkout</h2>
+                    <p className="text-xs text-neutral-500">Review address, items &amp; payment</p>
                   </div>
-                  <button onClick={() => setDrawer(null)} className="p-1 text-neutral-400 hover:text-neutral-900">
+                  <button onClick={() => setDrawer(null)} className="p-1.5 rounded-lg text-neutral-400 hover:bg-neutral-100">
                     <Icon.X />
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#FFFBF7]">
+                <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#F7F7F5]">
                   {!cart || cart.empty ? (
                     <div className="text-center py-20 space-y-2">
-                      <p className="font-extrabold text-neutral-800">Your cart is empty</p>
+                      <p className="font-display font-bold text-lg text-neutral-800">Your cart is empty</p>
                       <p className="text-xs text-neutral-500">Add dishes from Explore or ask Genie AI.</p>
                     </div>
                   ) : (
                     <>
-                      {/* Delivery Address */}
                       <div className="bg-white rounded-2xl p-4 border border-neutral-200 space-y-2">
                         <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                          <span className="text-[#EA580C]"><Icon.Pin /></span>
+                          <span className="text-[#FF5A1F]"><Icon.Pin /></span>
                           <span>Delivering to ({profile?.city})</span>
                         </div>
                         <input
                           value={checkoutAddress}
                           onChange={(e) => setCheckoutAddress(e.target.value)}
                           placeholder="Flat / Street / Landmark"
-                          className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#EA580C]"
+                          className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#FF5A1F]"
                         />
                       </div>
 
-                      {/* Items */}
                       <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden">
                         <div className="px-4 py-3 bg-neutral-50 border-b border-neutral-100 flex items-center justify-between">
                           <span className="font-extrabold text-xs">{cart.restaurant?.name}</span>
@@ -2002,19 +2239,17 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Safety Check */}
                       <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs text-emerald-900">
                         <span className="text-emerald-600 mt-0.5"><Icon.Shield /></span>
                         <div>
                           <div className="font-extrabold">Safety Guardrails Verified</div>
                           <div className="text-[11px] text-emerald-800 mt-0.5">
                             Diet: <strong>{profile?.diet?.toUpperCase()}</strong>
-                            {profile?.allergens?.length > 0 ? ` • Zero ${profile.allergens.join(", ")}` : " • Allergen safe"}
+                            {profile?.allergens?.length > 0 ? ` · Zero ${profile.allergens.join(", ")}` : " · Allergen safe"}
                           </div>
                         </div>
                       </div>
 
-                      {/* Payment */}
                       <div className="bg-white rounded-2xl p-4 border border-neutral-200 space-y-2.5">
                         <span className="text-xs font-extrabold">Payment Method</span>
                         <div className="grid grid-cols-3 gap-2 text-xs">
@@ -2029,7 +2264,7 @@ export default function App() {
                               onClick={() => setPaymentMethod(id)}
                               className={`py-2 rounded-xl border font-bold transition ${
                                 paymentMethod === id
-                                  ? "border-[#EA580C] bg-orange-50 text-[#EA580C]"
+                                  ? "border-[#FF5A1F] bg-[#FFF2EC] text-[#FF5A1F]"
                                   : "border-neutral-200 text-neutral-600"
                               }`}
                             >
@@ -2039,7 +2274,6 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Bill */}
                       <div className="bg-white rounded-2xl p-4 border border-neutral-200 space-y-2 text-xs">
                         <div className="flex justify-between text-neutral-600">
                           <span>Item Total</span>
@@ -2055,14 +2289,13 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* High-value & Budget Confirmation Checkboxes */}
                       {checkoutPreview?.high_value && (
                         <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={confirmHighValueBox}
                             onChange={(e) => setConfirmHighValueBox(e.target.checked)}
-                            className="mt-0.5 accent-[#EA580C]"
+                            className="mt-0.5 accent-[#FF5A1F]"
                           />
                           <span>
                             <strong>High-value confirmation:</strong> Order totals <strong>₹{checkoutPreview.total}</strong> (&gt; ₹2,000). Check to confirm.
@@ -2075,7 +2308,7 @@ export default function App() {
                             type="checkbox"
                             checked={confirmBudgetBox}
                             onChange={(e) => setConfirmBudgetBox(e.target.checked)}
-                            className="mt-0.5 accent-[#EA580C]"
+                            className="mt-0.5 accent-[#FF5A1F]"
                           />
                           <span>
                             Total (₹{checkoutPreview.total}) exceeds your saved limit of ₹{checkoutPreview.default_budget}. Proceed anyway.
@@ -2098,15 +2331,15 @@ export default function App() {
                       <button
                         disabled={checkoutLoading}
                         onClick={refreshCheckoutPreview}
-                        className="w-full py-3.5 rounded-2xl bg-[#EA580C] hover:bg-[#D94A0B] text-white font-extrabold text-sm"
+                        className="w-full py-3.5 rounded-2xl bg-[#141413] hover:bg-[#FF5A1F] text-white font-extrabold text-sm transition-colors"
                       >
-                        {checkoutLoading ? "Verifying cart..." : `Lock Updated Cart • ₹${cart.total}`}
+                        {checkoutLoading ? "Verifying cart..." : `Lock Updated Cart · ₹${cart.total}`}
                       </button>
                     ) : (
                       <button
                         disabled={!canPlaceCheckout}
                         onClick={handleCheckoutPlaceOrder}
-                        className="w-full py-3.5 rounded-2xl bg-[#1BA672] hover:bg-[#169162] disabled:opacity-45 text-white font-extrabold text-sm"
+                        className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white font-extrabold text-sm transition active:scale-[0.99]"
                       >
                         {placingOrder
                           ? "Placing Order..."
@@ -2123,22 +2356,22 @@ export default function App() {
               <div className="flex flex-col h-full">
                 <div className="p-5 border-b border-neutral-200 flex items-center justify-between">
                   <div>
-                    <h2 className="text-lg font-extrabold">Orders &amp; Live Tracking</h2>
+                    <h2 className="font-display text-xl font-extrabold">Orders &amp; Live Tracking</h2>
                     <p className="text-xs text-neutral-500">Real-time SSE updates</p>
                   </div>
-                  <button onClick={() => setDrawer(null)} className="p-1 text-neutral-400 hover:text-neutral-900">
+                  <button onClick={() => setDrawer(null)} className="p-1.5 rounded-lg text-neutral-400 hover:bg-neutral-100">
                     <Icon.X />
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-5 space-y-5 bg-[#FFFBF7]">
+                <div className="flex-1 overflow-y-auto p-5 space-y-5 bg-[#F7F7F5]">
                   {activeOrder && (
                     <div className="bg-white rounded-2xl border border-neutral-200 p-4 space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
                           <div className="text-[10px] font-bold text-neutral-400">LIVE ORDER</div>
                           <div className="text-sm font-extrabold">
-                            {activeOrder.order_code} • {activeOrder.restaurant_name}
+                            {activeOrder.order_code} · {activeOrder.restaurant_name}
                           </div>
                         </div>
                         <span
@@ -2147,7 +2380,7 @@ export default function App() {
                               ? "bg-red-100 text-red-700"
                               : activeOrder.status === "DELIVERED"
                               ? "bg-emerald-100 text-emerald-700"
-                              : "bg-orange-100 text-[#EA580C]"
+                              : "bg-orange-100 text-[#FF5A1F]"
                           }`}
                         >
                           {activeOrder.status.replaceAll("_", " ")}
@@ -2162,8 +2395,8 @@ export default function App() {
                           return (
                             <div key={st} className="flex items-center gap-3">
                               <div
-                                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                                  done ? "bg-[#1BA672] text-white" : "bg-neutral-100 text-neutral-400"
+                                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
+                                  done ? "bg-emerald-600 text-white" : "bg-neutral-100 text-neutral-400"
                                 } ${current ? "ring-4 ring-emerald-100" : ""}`}
                               >
                                 {done ? "✓" : idx + 1}
@@ -2178,7 +2411,7 @@ export default function App() {
 
                       <div className="pt-2 border-t border-neutral-100 flex items-center justify-between text-xs">
                         <span className="text-neutral-500">
-                          Total <strong className="text-neutral-900">₹{activeOrder.total}</strong> • ETA ~
+                          Total <strong className="text-neutral-900">₹{activeOrder.total}</strong> · ETA ~
                           {activeOrder.eta_minutes}m
                         </span>
                         {!["OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"].includes(activeOrder.status) && (
@@ -2204,7 +2437,7 @@ export default function App() {
                         <div
                           key={o.order_id}
                           onClick={() => setActiveOrder(o)}
-                          className="cursor-pointer bg-white rounded-xl border border-neutral-200 p-3.5 hover:border-[#EA580C] transition text-xs space-y-1"
+                          className="cursor-pointer bg-white rounded-xl border border-neutral-200 p-3.5 hover:border-[#FF5A1F] transition text-xs space-y-1"
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-extrabold">
@@ -2213,7 +2446,7 @@ export default function App() {
                             <span className="font-bold text-neutral-600">{o.status}</span>
                           </div>
                           <div className="text-neutral-500">
-                            ₹{o.total} • {o.delivery_address}
+                            ₹{o.total} · {o.delivery_address}
                           </div>
                         </div>
                       ))
@@ -2228,21 +2461,21 @@ export default function App() {
               <div className="flex flex-col h-full">
                 <div className="p-5 border-b border-neutral-200 flex items-center justify-between">
                   <div>
-                    <h2 className="text-lg font-extrabold">Live MCP Tool Trace</h2>
-                    <p className="text-xs text-neutral-500">Every Genie call, args &amp; DB guardrail verdict</p>
+                    <h2 className="font-display text-xl font-extrabold">MCP Tool Trace</h2>
+                    <p className="text-xs text-neutral-500">Live tool calls, args &amp; DB guardrail verdicts</p>
                   </div>
-                  <button onClick={() => setDrawer(null)} className="p-1 text-neutral-400 hover:text-neutral-900">
+                  <button onClick={() => setDrawer(null)} className="p-1.5 rounded-lg text-neutral-400 hover:bg-neutral-100">
                     <Icon.X />
                   </button>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#FFFBF7]">
+                <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#F7F7F5]">
                   {toolTrace.length === 0 ? (
                     <p className="text-xs text-neutral-500 py-12 text-center">No MCP calls yet.</p>
                   ) : (
                     toolTrace.map((t, idx) => (
-                      <div key={idx} className="bg-white border border-neutral-200 rounded-xl p-3 text-xs">
+                      <div key={idx} className="animate-msg bg-white border border-neutral-200 rounded-xl p-3 text-xs">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-[#EA580C]">{t.tool}</span>
+                          <span className="font-mono font-bold text-[#FF5A1F]">{t.tool}</span>
                           <div className="flex items-center gap-1.5">
                             <span className="text-[10px] text-neutral-400">{t.ms}ms</span>
                             <span
@@ -2272,51 +2505,67 @@ export default function App() {
   );
 }
 
-// Reusable Restaurant Card with real food photography + Top Pick footer
-function RestaurantCard({ r, onClick }) {
+function CardSkeleton() {
+  return (
+    <div className="bg-white rounded-3xl overflow-hidden border border-neutral-200/80 p-3 space-y-3">
+      <div className="h-40 rounded-2xl skeleton-shimmer" />
+      <div className="h-4 w-2/3 rounded skeleton-shimmer" />
+      <div className="h-3 w-1/2 rounded skeleton-shimmer" />
+    </div>
+  );
+}
+
+function RestaurantCard({ r, delay = 0, onClick }) {
   const [imgErr, setImgErr] = useState(false);
   const topPick = r.sample_dishes?.[0];
 
   return (
     <div
       onClick={onClick}
-      className="cursor-pointer group bg-white rounded-2xl overflow-hidden border border-neutral-200/80 shadow-xs hover:shadow-xl hover:-translate-y-0.5 transition duration-200 flex flex-col"
+      style={{ animationDelay: `${delay}ms` }}
+      className="animate-fade-up cursor-pointer group bg-white rounded-3xl p-2.5 border border-neutral-200/80 shadow-2xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col"
     >
-      <div className="h-44 relative overflow-hidden bg-gradient-to-br from-orange-500 to-amber-500">
+      <div className="h-44 rounded-2xl relative overflow-hidden bg-gradient-to-br from-neutral-800 to-neutral-900">
         {!imgErr && (
           <img
             src={getRestaurantPhoto(r)}
             alt={r.name}
             onError={() => setImgErr(true)}
-            className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-black/15" />
-        <span
-          className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide shadow-xs ${
-            r.is_open ? "bg-emerald-600 text-white" : "bg-neutral-800/90 text-white"
-          }`}
-        >
-          {r.is_open ? "OPEN" : "CLOSED"}
-        </span>
-        <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-white text-neutral-900 text-xs font-extrabold shadow-xs flex items-center gap-1">
-          <span className="text-amber-500">★</span> {r.rating}
-        </span>
-      </div>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
 
-      <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-        <div>
-          <h3 className="font-extrabold text-neutral-900 text-[15px] leading-snug truncate">
-            {r.name}
-          </h3>
-          <p className="text-xs text-neutral-500 mt-0.5 truncate">
-            {r.cuisine} • {"₹".repeat(r.price_band || 2)} • {r.matching_dish_count} dishes
-          </p>
+        <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold backdrop-blur-md ${
+              r.is_open ? "bg-emerald-500/90 text-white" : "bg-black/70 text-neutral-300"
+            }`}
+          >
+            {r.is_open ? "OPEN" : "CLOSED"}
+          </span>
+          <span className="px-2.5 py-0.5 rounded-full bg-white/95 text-[#141413] text-xs font-extrabold shadow-xs">
+            ★ {r.rating}
+          </span>
         </div>
 
+        <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between text-white">
+          <div className="min-w-0 pr-2">
+            <h3 className="font-display font-extrabold text-base leading-tight truncate drop-shadow-xs">
+              {r.name}
+            </h3>
+            <p className="text-[11px] text-white/80 truncate">{r.cuisine}</p>
+          </div>
+          <span className="shrink-0 px-2 py-1 rounded-lg bg-black/45 backdrop-blur-md text-[11px] font-bold">
+            {r.eta_minutes}m
+          </span>
+        </div>
+      </div>
+
+      <div className="px-2 pt-3 pb-1.5 flex-1 flex flex-col justify-between gap-2.5">
         <div className="flex items-center justify-between text-xs text-neutral-500">
-          <span className="inline-flex items-center gap-1">
-            <Icon.Clock /> {r.eta_minutes} mins
+          <span className="font-semibold text-neutral-700">
+            {r.matching_dish_count} safe dishes · {"₹".repeat(r.price_band || 2)}
           </span>
           <span className="inline-flex items-center gap-1">
             <Icon.Pin /> {r.city}
@@ -2324,8 +2573,11 @@ function RestaurantCard({ r, onClick }) {
         </div>
 
         {topPick && (
-          <div className="px-3 py-2 rounded-xl bg-orange-50/70 border border-orange-100 text-[11px] text-orange-900 font-medium truncate">
-            Top pick: <span className="font-bold">{topPick.name}</span> (₹{topPick.price})
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F7F7F5] group-hover:bg-[#FFF2EC] transition-colors text-[11px]">
+            <span className="truncate font-semibold text-neutral-700">
+              {topPick.name}
+            </span>
+            <span className="shrink-0 font-extrabold text-[#FF5A1F]">₹{topPick.price}</span>
           </div>
         )}
       </div>
