@@ -12,7 +12,7 @@ Twiggy Genie is a full-stack food-delivery platform (**120 restaurants**, **3,00
 | **Architecture** | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | **40-Intent Eval Report** | [evals/REPORT.md](./evals/REPORT.md) |
 
-**Contents:** [Screenshots](#screenshots) · [How it works](#how-it-works) · [Try it in 30 seconds](#try-it-in-30-seconds) · [What is built](#what-is-built) · [MCP tools](#mcp-tools) · [Guardrails](#guardrails) · [Evaluation](#evaluation) · [Run locally](#run-locally) · [Known limitations](#known-limitations) · [Repository layout](#repository-layout)
+**Contents:** [Screenshots](#screenshots) · [How it works](#how-it-works) · [Try it in 30 seconds](#try-it-in-30-seconds) · [What is built](#what-is-built) · [MCP tools](#mcp-tools) · [Guardrails](#guardrails) · [Evaluation](#evaluation) · [Run locally](#run-locally) · [Known limitations](#known-limitations) · [Repository layout](#repository-layout) · [AI usage log](#ai-usage-log)
 
 ---
 
@@ -266,3 +266,11 @@ Twiggy-Genie/
 ├── pyproject.toml      # Python dependencies & project config
 └── uv.lock             # Locked Python dependency versions
 ```
+
+---
+
+## AI usage log
+
+- **Tools used:** Gemini (architecture planning, debugging, prompt/guardrail iteration, eval triage, UI polish, and documentation drafting).
+- **Where AI helped:** Scaffolding FastAPI/SQLAlchemy boilerplate and React/Tailwind UI components, debugging Gemini `thought_signature` multi-turn tool errors, designing the SSE streaming queue and manual-send voice dictation, and polishing `README.md` / `ARCHITECTURE.md`.
+- **What I drove & verified manually:** Enforcing every safety invariant in deterministic server code (SQL allergen/diet filters, blocked `place_order` inside the tool node, two-step `> ₹2,000` consent state machine, seed-time prompt-injection scrubbing), running `pytest` and the 40-intent eval suite (`40/40`, `0` violations), and deploying/verifying on Render + Neon PostgreSQL.
