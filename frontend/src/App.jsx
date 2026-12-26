@@ -1739,20 +1739,22 @@ export default function App() {
           ANIMATED SLIDE-OVER DRAWERS
       ══════════════════════════════════════════════════════════════ */}
       {drawer && (
-        <div className="fixed inset-0 z-40 flex justify-end">
+        <div className={`fixed inset-0 z-40 flex ${drawer === "auth" ? "items-center justify-center p-4" : "justify-end"}`}>
           <div
             onClick={() => setDrawer(null)}
-            className="animate-backdrop fixed inset-0 bg-black/35 backdrop-blur-[2px]"
+            className="animate-backdrop fixed inset-0 bg-black/40 backdrop-blur-[3px]"
           />
 
           <div
-            className={`animate-drawer relative z-50 w-full ${
-              drawer === "genie" ? "max-w-lg" : "max-w-md"
-            } bg-white h-full shadow-2xl flex flex-col overflow-hidden`}
+            className={`relative z-50 w-full bg-white shadow-2xl flex flex-col overflow-hidden ${
+              drawer === "auth"
+                ? "animate-fade-up max-w-md max-h-[90vh] rounded-3xl border border-stone-200/80"
+                : `animate-drawer h-full ${drawer === "genie" ? "max-w-[540px]" : "max-w-md"}`
+            }`}
           >
             {/* ── DRAWER 1: LOGIN & SIGN UP ── */}
             {drawer === "auth" && (
-              <div className="flex flex-col h-full">
+              <div className="flex flex-col max-h-[90vh]">
                 <div className="p-5 border-b border-neutral-200 flex items-center justify-between">
                   <div>
                     <h2 className="font-display text-xl font-extrabold">
