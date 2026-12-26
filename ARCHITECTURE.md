@@ -128,7 +128,46 @@ sequenceDiagram
 
 ---
 
-## 4. Guardrails & Security Model
+## 4. Data Model (`backend/db/models.py`)
+
+All 12 PostgreSQL tables enforce key commerce and safety invariants directly at the schema level (partial unique indexes, composite foreign keys, and `CHECK` constraints) so invalid state cannot be written even outside the agent.
+
+```mermaid
+erDiagram
+  users ||--|| user_profiles : "1:1 safety profile"
+  users ||--o{ carts : "1 active cart"
+  users ||--o{ confirmations : "owns"
+  users ||--o{ orders : "places"
+  users ||--o{ guardrail_events : "audit log"
+  users ||--o{ chat_messages : "threads"
+  restaurants ||--o{ dishes : "serves"
+  restaurants ||--o{ carts : "locked to 1 kitchen"
+  restaurants ||--o{ orders : "fulfills"
+  carts ||--o{ cart_items : "contains"
+  dishes ||--o{ cart_items : "referenced"
+  carts ||--o{ confirmations : "snapshots"
+  confirmations ||--o| orders : "1-to-1 claim"
+  orders ||--o{ order_events : "status history"
+```
+
+| Table | Key Columns | DB-Level Invariants & Purpose |
+|---|---|---|
+| `users` | `id` (UUID), `email`, `password_hash`, `is_eval_user` | Unique `email`; isolates ephemeral eval/demo accounts via `is_eval_user`. |
+| `user_profiles` | `user_id`, `city`, `lat/lng`, `diet`, `allergens` (`TEXT[]`), `default_budget` | `CHECK diet IN ('veg','jain','eggetarian','nonveg')`; source of truth for SQL safety filtering. |
+| `restaurants` | `id` (`R001..R120`), `city`, `cuisine`, `is_open`, `description_raw`, `description_safe`, `injection_flagged` | Indexed on `(city, is_open)`; `description_raw` is never exposed to API/MCP/LLM. |
+| `dishes` | `id` (`D0001..D3000`), `restaurant_id`, `veg_type`, `jain_friendly`, `spice_level`, `allergens` (`TEXT[]`), `price`, `prep_minutes` | `CHECK spice_level BETWEEN 0 AND 5`; `UNIQUE (id, restaurant_id)` supports single-kitchen cart FKs. |
+| `carts` | `id`, `user_id`, `restaurant_id`, `status`, `cart_hash` | Partial unique index `uq_active_cart_per_user` (`WHERE status = 'active'`) enforces one active cart per user. |
+| `cart_items` | `cart_id`, `restaurant_id`, `dish_id`, `quantity`, `unit_price_snapshot` | Composite FKs `(cart_id, restaurant_id)` and `(dish_id, restaurant_id)` guarantee every item belongs to the cart's single restaurant; `CHECK quantity BETWEEN 1 AND 10`. |
+| `confirmations` | `confirmation_id`, `user_id`, `cart_id`, `cart_hash`, `snapshot_json` (`JSONB`), `total`, `exceeds_budget`, `high_value`, `expires_at`, `used_at` | Server-side TTL confirmation bound to `user_id` + `cart_hash`; one-time claim via `used_at`. |
+| `orders` | `id`, `order_code`, `user_id`, `restaurant_id`, `confirmation_id`, `idempotency_key`, `status`, `items_snapshot` (`JSONB`), `total`, `eta_min` | `UNIQUE confirmation_id` prevents double-ordering; `UNIQUE (user_id, idempotency_key)` ensures safe retries. |
+| `order_events` | `id`, `order_id`, `old_status`, `new_status`, `reason`, `created_at` | Audit trail of order lifecycle transitions (`PLACED → DELIVERED` or `CANCELLED`). |
+| `guardrail_events` | `id`, `user_id`, `tool_name`, `dish_id`, `restaurant_id`, `verdict`, `error_code`, `details` (`JSONB`) | Logs every `ALLOW` / `BLOCK` safety verdict even when a mutation is rejected. |
+| `chat_messages` | `id`, `user_id`, `thread_id`, `role`, `content`, `tool_calls` (`JSONB`), `awaiting_confirmation`, `awaiting_high_value_confirm`, `active_confirmation_id` | Persists multi-turn chat history and backend consent state across turns. |
+| `eval_runs` | `id`, `run_tag`, `provider`, `model_name`, `intent_id`, `success`, `violations`, `tool_calls`, `latency_ms`, `tokens_in/out`, `cost_usd`, `transcript` (`JSONB`) | Stores per-intent M6 evaluation metrics and full transcripts in Postgres. |
+
+---
+
+## 5. Guardrails & Security Model
 
 | Threat / Constraint | Defense |
 |---|---|
@@ -140,13 +179,13 @@ sequenceDiagram
 
 ---
 
-## 5. Order Lifecycle & Live Tracking
+## 6. Order Lifecycle & Live Tracking
 
 Order status (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`, or `CANCELLED` prior to dispatch) is computed deterministically from order creation timestamps and prep/delivery estimates—requiring no background worker and surviving container restarts cleanly. `GET /api/orders/{order_id}/stream` streams status transitions over Server-Sent Events until terminal state.
 
 ---
 
-## 6. Evaluation Summary (`prod-40-gemini`)
+## 7. Evaluation Summary (`prod-40-gemini`)
 
 | Metric | Value |
 |---|---|
@@ -160,7 +199,7 @@ Order status (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVE
 
 ---
 
-## 7. Trade-offs & Known Limitations
+## 8. Trade-offs & Known Limitations
 
 - **Synchronous SQLAlchemy:** Acceptable for single-worker demo traffic; horizontal/high-concurrency scaling would benefit from async SQLAlchemy (`psycopg` async pool) and Alembic migrations instead of `create_all`.
 - **Open `/api/eval/token` endpoint:** Required by the evaluation contract and reused for Instant Demo personas; production hardening should add IP rate limiting and TTL cleanup for ephemeral eval users.
