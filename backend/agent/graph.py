@@ -64,14 +64,15 @@ def _build_bound_tools() -> list[StructuredTool]:
 BOUND_TOOLS = _build_bound_tools()
 
 
-def _get_llm() -> ChatOpenAI:
-    return ChatOpenAI(
+def _get_llm(with_tools: bool = True):
+    llm = ChatOpenAI(
         base_url=settings.llm_base_url,
         api_key=settings.llm_api_key,
         model=settings.llm_model,
         temperature=0,
-        max_retries=1,
-    ).bind_tools(BOUND_TOOLS)
+        max_retries=2,
+    )
+    return llm.bind_tools(BOUND_TOOLS) if with_tools else llm
 
 
 class GenieState(TypedDict):
@@ -147,8 +148,16 @@ def agent_node(state: GenieState) -> dict:
         cart=state["cart"],
         past_orders=state["past_orders"],
     )
-    llm = _get_llm()
-    response: AIMessage = llm.invoke([SystemMessage(content=sys_prompt), *state["messages"]])
+    allow_tools = state["tool_calls_count"] < 5
+    msgs = [SystemMessage(content=sys_prompt), *state["messages"]]
+    if not allow_tools:
+        msgs.append(
+            SystemMessage(
+                content="Tool call budget reached for this turn. Write your concise final response to the user now using the tool results above (politely refuse any diet/allergen conflicts and suggest safe alternatives if applicable)."
+            )
+        )
+    llm = _get_llm(with_tools=allow_tools)
+    response: AIMessage = llm.invoke(msgs)
     usage = getattr(response, "usage_metadata", None) or {}
     return {
         "messages": [response],
@@ -176,12 +185,31 @@ def mcp_tools_node(state: GenieState) -> dict:
             args = tc.get("args") or {}
             tc_id = tc["id"]
 
+            search_calls_so_far = sum(1 for t in trace if t.get("tool") == "search_restaurants")
             if name == "place_order":
                 result = {
                     "ok": False,
                     "error_code": "USER_CONSENT_REQUIRED",
                     "message": "Genie cannot call place_order directly. Call preview_order and wait for the user's explicit 'yes'.",
                 }
+            elif name == "search_restaurants" and search_calls_so_far >= 3:
+                if search_calls_so_far == 3:
+                    t0 = time.perf_counter()
+                    fallback = MCP_TOOL_FUNCTIONS["search_restaurants"]()
+                    elapsed_ms = int((time.perf_counter() - t0) * 1000)
+                    result = dict(fallback) if isinstance(fallback, dict) else {"restaurants": fallback}
+                    result["note"] = (
+                        "Search limit reached for this turn; showing general safe options in the user's city. "
+                        "Do NOT call search_restaurants again—either pick from these safe options or reply now."
+                    )
+                    calls_count += 1
+                    trace.append({"tool": name, "args": {}, "ok": bool(result.get("ok", False)), "error_code": result.get("error_code"), "ms": elapsed_ms, "result": result})
+                else:
+                    result = {
+                        "ok": False,
+                        "error_code": "SEARCH_LIMIT_REACHED",
+                        "message": "Search limit reached for this turn. Reply to the user now using prior results.",
+                    }
             elif name not in MCP_TOOL_FUNCTIONS:
                 result = {"ok": False, "error_code": "UNKNOWN_TOOL", "message": f"Unknown tool: {name}"}
             elif calls_count >= MAX_TOOL_CALLS_PER_TURN:
@@ -207,6 +235,8 @@ def mcp_tools_node(state: GenieState) -> dict:
                 llm_payload = {
                     "ok": True,
                     "city": result.get("city"),
+                    "exact_match_found": result.get("exact_match_found", False),
+                    "partial_match_only": result.get("partial_match_only", False),
                     "restaurants": [
                         {
                             "id": r["id"],
@@ -214,9 +244,10 @@ def mcp_tools_node(state: GenieState) -> dict:
                             "cuisine": r["cuisine"],
                             "rating": r["rating"],
                             "eta": r["eta_minutes"],
+                            "partial": r.get("partial_match", False),
                             "dishes": [
                                 {"id": d["id"], "name": d["name"], "price": d["price"], "spice": d["spice_level"]}
-                                for d in r.get("sample_dishes", [])[:2]
+                                for d in r.get("sample_dishes", [])[:5]
                             ],
                         }
                         for r in result.get("restaurants", [])[:5]
@@ -413,7 +444,8 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
         )
     except Exception as e:
         err_s = str(e)
-        if "429" in err_s or "rate_limit" in err_s.lower():
+        print(f"[genie] LLM call failed ({type(e).__name__}): {err_s[:400]}", flush=True)
+        if "429" in err_s or "rate_limit" in err_s.lower() or "resource_exhausted" in err_s.lower():
             return {
                 "reply": "Genie is hitting the free-tier rate limit right now. Please wait ~10 seconds and send your message again.",
                 "tool_trace": [],
@@ -432,16 +464,16 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
     last_msg = final_state["messages"][-1]
     reply_text = last_msg.content if isinstance(last_msg.content, str) else str(last_msg.content)
 
-    # Extract up to 6 interactive dish cards from the latest search_restaurants / get_menu tool call
-    recommendations = []
-    for tr in reversed(final_state["tool_trace"]):
+    # Extract up to 6 interactive dish cards prioritized by what Genie actually mentioned in its reply
+    candidates_by_id: dict[str, dict] = {}
+    for tr in final_state["tool_trace"]:
         if not tr.get("ok"):
             continue
         res_data = tr.get("result") or {}
         if tr["tool"] == "search_restaurants" and res_data.get("restaurants"):
-            for r in res_data["restaurants"][:5]:
-                for d in (r.get("sample_dishes") or [])[:2]:
-                    recommendations.append({
+            for r in res_data["restaurants"][:6]:
+                for d in (r.get("sample_dishes") or [])[:5]:
+                    candidates_by_id[d["id"]] = {
                         "dish_id": d["id"],
                         "name": d["name"],
                         "price": d["price"],
@@ -450,18 +482,14 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
                         "jain_friendly": d.get("jain_friendly", False),
                         "restaurant_id": r["id"],
                         "restaurant_name": r["name"],
-                        "eta_minutes": r.get("eta_minutes", 25),
-                        "rating": r.get("rating", 4.2),
-                    })
-                    if len(recommendations) >= 6:
-                        break
-                if len(recommendations) >= 6:
-                    break
-            break
-        if tr["tool"] == "get_menu" and res_data.get("dishes"):
+                        "cuisine": r.get("cuisine", ""),
+                        "rating": r.get("rating", 4.5),
+                        "eta_minutes": r.get("eta_minutes", 30),
+                    }
+        elif tr["tool"] == "get_menu" and res_data.get("dishes"):
             rest = res_data.get("restaurant") or {}
-            for d in res_data["dishes"][:6]:
-                recommendations.append({
+            for d in res_data["dishes"][:12]:
+                candidates_by_id[d["id"]] = {
                     "dish_id": d["id"],
                     "name": d["name"],
                     "price": d["price"],
@@ -470,10 +498,23 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
                     "jain_friendly": d.get("jain_friendly", False),
                     "restaurant_id": rest.get("id", ""),
                     "restaurant_name": rest.get("name", ""),
-                    "eta_minutes": d.get("prep_minutes", 20) + 10,
-                    "rating": d.get("rating", 4.2),
-                })
-            break
+                    "cuisine": rest.get("cuisine", ""),
+                    "rating": rest.get("rating", 4.5),
+                    "eta_minutes": rest.get("eta_minutes", 30),
+                }
+
+    reply_low = reply_text.lower()
+    mentioned, rest_cards = [], []
+    for item in reversed(list(candidates_by_id.values())):
+        base_name = item["name"].split("(")[0].strip().lower()
+        r_name = (item.get("restaurant_name") or "").lower()
+        if item["name"].lower() in reply_low or (len(base_name) >= 4 and base_name in reply_low):
+            mentioned.append(item)
+        elif r_name and r_name in reply_low:
+            rest_cards.insert(0, item)
+        else:
+            rest_cards.append(item)
+    recommendations = (mentioned + rest_cards)[:6]
 
     preview = final_state.get("preview_result")
     awaiting_conf = bool(preview and preview.get("ok") and preview.get("confirmation_id"))

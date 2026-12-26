@@ -18,6 +18,15 @@ mcp_http_app = mcp.streamable_http_app()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    from backend.db.models import Base
+    from backend.db.seed import seed
+    from backend.db.session import SessionLocal, engine
+
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        existing = db.scalar(select(func.count()).select_from(Restaurant)) or 0
+    if existing == 0:
+        seed()
     async with mcp.session_manager.run():
         yield
 
@@ -50,6 +59,13 @@ def health(db: Session = Depends(get_db)):
         "dishes": dishes,
         "mcp_tools": list(MCP_TOOL_FUNCTIONS.keys()),
     }
+
+
+@app.get("/api/weather")
+def weather_endpoint(city: str = "Bengaluru"):
+    from backend.services.weather import get_city_weather
+    data = get_city_weather(city)
+    return data or {"city": city, "available": False}
 
 
 FRONTEND_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"

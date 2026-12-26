@@ -180,8 +180,10 @@ def search_restaurants(
     q_tokens = [t for t in (q_low.split() if q_low else []) if len(t) > 1 and t not in STOP_WORDS]
 
     results = []
+    any_partial_match = False
     for r in restaurants:
         safe_dishes = dishes_by_rest.get(r.id, [])
+        is_partial = False
         if q_tokens:
             rest_hay = f"{r.name} {r.cuisine}".lower()
             rest_all = all(t in rest_hay for t in q_tokens)
@@ -190,9 +192,15 @@ def search_restaurants(
             else:
                 # Prefer dishes matching all tokens (across dish + restaurant + cuisine), else any token
                 all_hits = [d for d in safe_dishes if all(t in f"{d.name} {rest_hay}".lower() for t in q_tokens)]
-                matching_dishes = all_hits or [
-                    d for d in safe_dishes if any(t in f"{d.name} {rest_hay}".lower() for t in q_tokens)
-                ]
+                if all_hits:
+                    matching_dishes = all_hits
+                else:
+                    matching_dishes = [
+                        d for d in safe_dishes if any(t in f"{d.name} {rest_hay}".lower() for t in q_tokens)
+                    ]
+                    if matching_dishes:
+                        is_partial = True
+                        any_partial_match = True
         else:
             matching_dishes = safe_dishes
 
@@ -217,6 +225,7 @@ def search_restaurants(
                 "is_open": r.is_open,
                 "open_hours": r.open_hours,
                 "eta_minutes": eta,
+                "partial_match": is_partial,
                 "matching_dish_count": len(matching_dishes),
                 "sample_dishes": [
                     {
@@ -233,12 +242,14 @@ def search_restaurants(
             }
         )
 
-    results.sort(key=lambda x: (-x["rating"], x["eta_minutes"]))
+    results.sort(key=lambda x: (x["partial_match"], -x["rating"], x["eta_minutes"]))
     return {
         "ok": True,
         "city": target_city,
         "effective_diet": effective_diet,
         "excluded_allergens": excluded_allergens,
+        "exact_match_found": bool(results) and any(not r["partial_match"] for r in results),
+        "partial_match_only": bool(results) and any_partial_match and all(r["partial_match"] for r in results),
         "restaurants": results[:limit],
     }
 

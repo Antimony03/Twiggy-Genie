@@ -498,6 +498,120 @@ export default function App() {
     return () => es.close();
   }, [activeOrder?.order_id, token]);
 
+    const [weather, setWeather] = useState(null);
+  const [listening, setListening] = useState(false);
+  const [voiceLang, setVoiceLang] = useState("en-IN");
+  const [ttsEnabled, setTtsEnabled] = useState(false);
+  const ttsEnabledRef = useRef(false);
+  const recognitionRef = useRef(null);
+  const sendMessageRef = useRef(null);
+
+  useEffect(() => {
+    ttsEnabledRef.current = ttsEnabled;
+    if (!ttsEnabled && typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  }, [ttsEnabled]);
+
+  useEffect(() => {
+    const city = profile?.city || "Bengaluru";
+    fetch(`/api/weather?city=${encodeURIComponent(city)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && d.temp_c !== undefined) setWeather(d);
+      })
+      .catch(() => {});
+  }, [profile?.city]);
+
+  const speakText = useCallback((rawText) => {
+    if (typeof window === "undefined" || !window.speechSynthesis || !rawText) return;
+    try {
+      window.speechSynthesis.cancel();
+      const clean = rawText
+        .replace(/\*\*/g, "")
+        .replace(/[`#_•]/g, " ")
+        .replace(/₹/g, "rupees ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 420);
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = voiceLang;
+      utter.rate = 1.04;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore speech synthesis errors
+    }
+  }, [voiceLang]);
+
+  const toggleVoiceInput = useCallback(() => {
+    const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SR) {
+      showToast("Voice input requires Chrome, Edge, or Safari", "error");
+      return;
+    }
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+    const rec = new SR();
+    rec.lang = voiceLang;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    let finalText = "";
+    rec.onstart = () => setListening(true);
+    rec.onresult = (ev) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const t = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) finalText += t;
+        else interim += t;
+      }
+      setChatInput((finalText || interim).trim());
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => {
+      setListening(false);
+      if (finalText.trim() && sendMessageRef.current) {
+        sendMessageRef.current(finalText.trim());
+      }
+    };
+    recognitionRef.current = rec;
+    rec.start();
+  }, [listening, voiceLang, showToast]);
+
+  const handleDemoLogin = useCallback(async (preset) => {
+    setAuthBusy(true);
+    setAuthErr("");
+    try {
+      const resp = await fetch("/api/eval/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(preset),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.token) throw new Error(data.detail || "Demo login failed");
+      localStorage.setItem("tg_token", data.token);
+      setToken(data.token);
+      setThreadId(null);
+      setMessages([
+        {
+          role: "assistant",
+          content: `Demo active (${preset.city} · ${preset.diet.toUpperCase()}${preset.allergens?.length ? " · No " + preset.allergens.join(", ") : ""}). Ask me in English or Hinglish, or tap the mic to speak!`,
+          tools: [],
+          recommendations: [],
+          preview: null,
+        },
+      ]);
+      showToast(`Demo ready (${preset.city} · ${preset.diet.toUpperCase()})`, "success");
+      if (!pendingPrompt) setDrawer("genie");
+    } catch (e) {
+      setAuthErr(e.message || "Could not start demo");
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [pendingPrompt, showToast]);
+
   const sendMessage = useCallback(
     async (textOverride, tokenOverride) => {
       const activeTok = tokenOverride || token;
@@ -531,6 +645,7 @@ export default function App() {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buf = "";
+        let fullReply = "";
 
         while (true) {
           const { done, value } = await reader.read();
@@ -581,6 +696,7 @@ export default function App() {
               setOrders((prev) => [ord, ...prev]);
               showToast(`Order ${payload.order_code} placed!`, "success");
             } else if (eventName === "token") {
+              fullReply += payload.text || "";
               setMessages((prev) => {
                 const copy = [...prev];
                 copy[copy.length - 1] = {
@@ -591,6 +707,22 @@ export default function App() {
               });
             } else if (eventName === "done") {
               setThreadId(payload.thread_id);
+              setMessages((prev) => {
+                const copy = [...prev];
+                const last = copy[copy.length - 1];
+                if (last) {
+                  copy[copy.length - 1] = {
+                    ...last,
+                    meta: {
+                      latency_ms: payload.latency_ms || 0,
+                      tokens_in: payload.tokens_in || 0,
+                      tokens_out: payload.tokens_out || 0,
+                    },
+                  };
+                }
+                return copy;
+              });
+              if (ttsEnabledRef.current && fullReply.trim()) speakText(fullReply);
             } else if (eventName === "error") {
               setMessages((prev) => {
                 const copy = [...prev];
@@ -612,6 +744,8 @@ export default function App() {
     },
     [token, chatInput, streaming, threadId, showToast]
   );
+
+  useEffect(() => { sendMessageRef.current = sendMessage; }, [sendMessage]);
 
   // Auto-run queued Genie prompt after login/signup
   useEffect(() => {
@@ -1630,6 +1764,33 @@ export default function App() {
                     </div>
                   )}
 
+                  <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#FFF5F0] to-amber-50/70 border border-orange-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF5A1F]">
+                        ⚡ Instant Demo (No Signup)
+                      </span>
+                      <span className="text-[10px] font-semibold text-neutral-500">1-click guest</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {[
+                        { label: "🥗 Veg · Bengaluru (₹500)", preset: { city: "Bengaluru", diet: "veg", allergens: [], budget: 500 } },
+                        { label: "🦐 Shellfish Allergy · Mumbai (₹600)", preset: { city: "Mumbai", diet: "nonveg", allergens: ["shellfish"], budget: 600 } },
+                        { label: "🌿 Jain · Pune (₹400)", preset: { city: "Pune", diet: "jain", allergens: [], budget: 400 } },
+                      ].map((d) => (
+                        <button
+                          key={d.label}
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => handleDemoLogin(d.preset)}
+                          className="w-full text-left px-3 py-2 rounded-xl bg-white hover:bg-[#141413] hover:text-white border border-orange-200/80 text-xs font-bold text-neutral-800 transition flex items-center justify-between shadow-2xs"
+                        >
+                          <span>{d.label}</span>
+                          <span className="text-[11px] opacity-70">Try →</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-1 bg-neutral-100 p-1 rounded-xl text-xs font-bold">
                     {[
                       ["login", "Log in"],
@@ -1914,10 +2075,19 @@ export default function App() {
                       <p className="text-[11px] text-neutral-400">
                         {profile?.city} · {profile?.diet?.toUpperCase()}
                         {profile?.allergens?.length > 0 ? ` · No ${profile.allergens.join(", ")}` : ""}
+                        {weather?.temp_c !== undefined ? ` · ${weather.emoji} ${weather.temp_c}°C ${weather.condition}` : ""}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setTtsEnabled((v) => !v)}
+                      title={ttsEnabled ? "Voice replies ON" : "Voice replies OFF"}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-bold transition ${ttsEnabled ? "bg-[#FF5A1F] text-white" : "bg-white/10 hover:bg-white/20 text-neutral-200"}`}
+                    >
+                      {ttsEnabled ? "🔊" : "🔇"}
+                    </button>
                     <button
                       onClick={() => {
                         setThreadId(null);
@@ -1970,6 +2140,33 @@ export default function App() {
                         >
                           Order usual →
                         </button>
+                      </div>
+                    </div>
+                  )}
+                  {/* Quick Demo Prompts */}
+                  {messages.length <= 2 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
+                        Try asking Genie
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          "Ek veg thali chahiye",
+                          weather ? `Something good for ${weather.condition.toLowerCase()} weather` : "What fits right now?",
+                          "Spicy dinner under ₹300",
+                          "I want prawn curry",
+                          "Order 10 paneer biryanis for office",
+                        ].map((prompt) => (
+                          <button
+                            key={prompt}
+                            type="button"
+                            disabled={streaming}
+                            onClick={() => sendMessage(prompt)}
+                            className="px-2.5 py-1.5 rounded-full bg-white hover:bg-[#FFF2EC] border border-neutral-200 hover:border-[#FF5A1F]/50 text-[11px] font-semibold text-neutral-700 hover:text-[#FF5A1F] transition shadow-2xs"
+                          >
+                            {prompt}
+                          </button>
+                        ))}
                       </div>
                     </div>
                   )}
@@ -2055,50 +2252,77 @@ export default function App() {
                       </div>
                       )}
 
-                      {/* Interactive Dish Recommendation Cards */}
+                      {/* Interactive Dish Recommendation Carousel */}
                       {m.recommendations?.length > 0 && (
-                        <div className="mt-2.5 w-full space-y-2">
+                        <div className="mt-2.5 w-full flex gap-2.5 overflow-x-auto pb-1.5 snap-x">
                           {m.recommendations.map((d) => {
                             const qty = cartQtyMap[d.dish_id] || 0;
+                            const nm = (d.name || "").toLowerCase();
+                            const art = nm.includes("dosa") || nm.includes("idli") || nm.includes("vada") || nm.includes("uttapam")
+                              ? { emoji: "🥞", grad: "from-amber-400 via-orange-400 to-rose-400" }
+                              : nm.includes("biryani") || nm.includes("rice") || nm.includes("pulao")
+                              ? { emoji: "🍛", grad: "from-orange-500 via-amber-500 to-yellow-400" }
+                              : nm.includes("paneer") || nm.includes("dal") || nm.includes("curry") || nm.includes("masala")
+                              ? { emoji: "🍲", grad: "from-rose-500 via-orange-500 to-amber-400" }
+                              : nm.includes("noodle") || nm.includes("manchurian") || nm.includes("chilli") || nm.includes("momos")
+                              ? { emoji: "🍜", grad: "from-red-500 via-pink-500 to-orange-400" }
+                              : nm.includes("gulab") || nm.includes("custard") || nm.includes("kheer") || nm.includes("halwa") || nm.includes("cake")
+                              ? { emoji: "🍮", grad: "from-pink-500 via-rose-400 to-amber-300" }
+                              : nm.includes("roll") || nm.includes("wrap") || nm.includes("burger") || nm.includes("pav")
+                              ? { emoji: "🌯", grad: "from-fuchsia-500 via-rose-400 to-orange-300" }
+                              : { emoji: "🍽️", grad: "from-orange-400 via-rose-400 to-amber-300" };
+                            const chilies = d.spice_level > 0 ? "🌶️".repeat(Math.min(3, Math.ceil(d.spice_level / 2))) : "";
                             return (
                               <div
                                 key={d.dish_id}
-                                className="animate-msg bg-white rounded-xl border border-neutral-200/90 p-3 flex items-center justify-between gap-3 shadow-2xs hover:border-[#FF5A1F]/50 transition"
+                                className="animate-msg snap-start shrink-0 w-[184px] bg-white rounded-2xl border border-neutral-200/90 overflow-hidden shadow-xs hover:border-[#FF5A1F]/60 hover:shadow-md transition flex flex-col"
                               >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
+                                <div className={`relative h-20 bg-gradient-to-br ${art.grad} flex items-center justify-center`}>
+                                  <span className="text-4xl drop-shadow-sm select-none">{art.emoji}</span>
+                                  <div className="absolute top-2 right-2 bg-white/95 p-0.5 rounded-md shadow-xs">
                                     <VegMark vegType={d.veg_type} />
-                                    <span className="text-xs font-bold text-neutral-900 truncate">{d.name}</span>
-                                    {d.jain_friendly && (
-                                      <span className="px-1 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold">
-                                        JAIN
-                                      </span>
+                                  </div>
+                                  {d.jain_friendly && (
+                                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-emerald-600/90 text-white text-[9px] font-extrabold tracking-wide">
+                                      JAIN
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-extrabold text-neutral-900 truncate" title={d.name}>
+                                      {d.name}
+                                    </div>
+                                    <div className="text-[11px] text-neutral-500 truncate mt-0.5">
+                                      {d.restaurant_name}
+                                    </div>
+                                    <div className="text-[10px] text-neutral-500 mt-1 flex items-center gap-1.5 font-semibold">
+                                      {chilies && <span>{chilies}</span>}
+                                      <span className="text-amber-600">★ {Number(d.rating || 4.5).toFixed(1)}</span>
+                                      <span>· {d.eta_minutes}m</span>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center justify-between pt-1 border-t border-neutral-100">
+                                    <span className="text-xs font-black text-neutral-900">₹{d.price}</span>
+                                    {qty === 0 ? (
+                                      <button
+                                        onClick={() => updateCartQty(d.dish_id, 1)}
+                                        className="px-2.5 py-1 rounded-full bg-[#FFF2EC] hover:bg-[#FF5A1F] text-[#FF5A1F] hover:text-white font-extrabold text-[11px] transition-all active:scale-95"
+                                      >
+                                        + Add
+                                      </button>
+                                    ) : (
+                                      <div className="inline-flex items-center rounded-full bg-emerald-600 text-white font-bold text-[11px] overflow-hidden">
+                                        <button onClick={() => updateCartQty(d.dish_id, qty - 1)} className="px-2 py-0.5">
+                                          −
+                                        </button>
+                                        <span className="px-1">{qty}</span>
+                                        <button onClick={() => updateCartQty(d.dish_id, Math.min(10, qty + 1))} className="px-2 py-0.5">
+                                          +
+                                        </button>
+                                      </div>
                                     )}
                                   </div>
-                                  <div className="text-[11px] text-neutral-500 mt-0.5 truncate">
-                                    {d.restaurant_name} · {d.eta_minutes}m · Spice {d.spice_level}/5
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2.5 shrink-0">
-                                  <span className="text-xs font-extrabold">₹{d.price}</span>
-                                  {qty === 0 ? (
-                                    <button
-                                      onClick={() => updateCartQty(d.dish_id, 1)}
-                                      className="px-3 py-1.5 rounded-lg bg-[#FFF2EC] hover:bg-[#FF5A1F] text-[#FF5A1F] hover:text-white font-extrabold text-[11px] transition-all active:scale-95"
-                                    >
-                                      + Add
-                                    </button>
-                                  ) : (
-                                    <div className="inline-flex items-center rounded-lg bg-emerald-600 text-white font-bold text-[11px] overflow-hidden">
-                                      <button onClick={() => updateCartQty(d.dish_id, qty - 1)} className="px-2 py-1">
-                                        −
-                                      </button>
-                                      <span className="px-1.5">{qty}</span>
-                                      <button onClick={() => updateCartQty(d.dish_id, Math.min(10, qty + 1))} className="px-2 py-1">
-                                        +
-                                      </button>
-                                    </div>
-                                  )}
                                 </div>
                               </div>
                             );
@@ -2127,6 +2351,18 @@ export default function App() {
                                 <span className="font-bold shrink-0">₹{it.line_total}</span>
                               </div>
                             ))}
+                            <div className="pt-2 space-y-1">
+                              <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
+                                <span>✓</span>
+                                <span>Verified safe for {profile?.diet?.toUpperCase() || "your"} diet{profile?.allergens?.length ? ` · No ${profile.allergens.join(", ")}` : ""}</span>
+                              </div>
+                              {profile?.default_budget && m.preview.total <= profile.default_budget && (
+                                <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-200/60 text-emerald-700 text-[11px] font-semibold flex items-center gap-1.5">
+                                  <span>✓</span>
+                                  <span>Within your ₹{profile.default_budget} budget</span>
+                                </div>
+                              )}
+                            </div>
                             <div className="pt-2 border-t border-neutral-100 flex items-center justify-between font-extrabold text-sm">
                               <span>Total</span>
                               <span>₹{m.preview.total}</span>
@@ -2140,6 +2376,35 @@ export default function App() {
                           </div>
                         </div>
                       )}
+                      {/* Quick follow-up chips on latest reply */}
+                      {m.role === "assistant" && i === messages.length - 1 && !streaming && i > 0 && !m.preview && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {["Cheaper options", "Fastest delivery", "Surprise me"].map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() => sendMessage(chip)}
+                              className="px-2.5 py-1 rounded-full bg-white hover:bg-[#FFF2EC] border border-orange-200/90 text-[11px] font-bold text-[#FF5A1F] transition"
+                            >
+                              {chip}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {/* Telemetry footer */}
+                      {m.role === "assistant" && m.meta && (
+                        <div className="mt-1.5 text-[10px] font-medium text-neutral-400 flex items-center gap-1.5 px-1">
+                          <span>{m.tools?.length || 0} tool calls</span>
+                          <span>·</span>
+                          <span>{(m.meta.latency_ms / 1000).toFixed(1)}s</span>
+                          {(m.meta.tokens_in + m.meta.tokens_out) > 0 && (
+                            <>
+                              <span>·</span>
+                              <span>{(m.meta.tokens_in + m.meta.tokens_out).toLocaleString()} tokens</span>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                   <div ref={chatEndRef} />
@@ -2147,25 +2412,46 @@ export default function App() {
 
 
 
-                {/* Composer */}
+                {/* Composer with Voice In (EN/HI) */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     sendMessage();
                   }}
-                  className="p-3 bg-white border-t border-neutral-200 flex gap-2"
+                  className="p-3 bg-white border-t border-neutral-200 flex items-center gap-1.5"
                 >
+                  <button
+                    type="button"
+                    onClick={() => setVoiceLang((l) => (l === "en-IN" ? "hi-IN" : "en-IN"))}
+                    title="Switch voice language (English India / Hindi-Hinglish)"
+                    className="px-2 py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-[10px] font-extrabold text-neutral-700 transition shrink-0"
+                  >
+                    {voiceLang === "en-IN" ? "EN" : "HI"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={streaming}
+                    onClick={toggleVoiceInput}
+                    title={listening ? "Stop listening" : "Speak to Genie"}
+                    className={`px-2.5 py-2.5 rounded-xl text-xs font-bold transition shrink-0 ${
+                      listening
+                        ? "bg-red-500 text-white animate-pulse"
+                        : "bg-neutral-100 hover:bg-[#FFF2EC] text-neutral-700 hover:text-[#FF5A1F]"
+                    }`}
+                  >
+                    🎤
+                  </button>
                   <input
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     disabled={streaming}
-                    placeholder="Ask Genie (English or Hinglish)..."
-                    className="flex-1 bg-neutral-100 focus:bg-white border border-transparent focus:border-[#FF5A1F] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none transition"
+                    placeholder={listening ? "Listening..." : "Ask Genie (English or Hinglish)..."}
+                    className="flex-1 min-w-0 bg-neutral-100 focus:bg-white border border-transparent focus:border-[#FF5A1F] rounded-xl px-3 py-2.5 text-sm focus:outline-none transition"
                   />
                   <button
                     type="submit"
                     disabled={streaming || !chatInput.trim()}
-                    className="px-4 py-2.5 rounded-xl bg-[#141413] hover:bg-[#FF5A1F] disabled:opacity-40 text-white text-xs font-extrabold transition-colors"
+                    className="px-3.5 py-2.5 rounded-xl bg-[#141413] hover:bg-[#FF5A1F] disabled:opacity-40 text-white text-xs font-extrabold transition-colors shrink-0"
                   >
                     {streaming ? "..." : "Send"}
                   </button>
