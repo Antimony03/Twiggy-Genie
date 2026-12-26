@@ -26,7 +26,7 @@ from backend.mcp_server.schemas import (
 )
 from backend.mcp_server.server import MCP_TOOL_FUNCTIONS, serialize_tool_result
 
-MAX_TOOL_CALLS_PER_TURN = 6
+MAX_TOOL_CALLS_PER_TURN = 8
 
 AFFIRMATIVE_RE = re.compile(
     r"^\s*(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|place\s*(it|order|the\s*order)?|go\s*ahead|do\s*it|haan|ha|haa|kar\s*do|order\s*kar\s*do|proceed)\s*[!.]*\s*$",
@@ -64,15 +64,115 @@ def _build_bound_tools() -> list[StructuredTool]:
 BOUND_TOOLS = _build_bound_tools()
 
 
-def _get_llm(with_tools: bool = True):
-    llm = ChatOpenAI(
-        base_url=settings.llm_base_url,
-        api_key=settings.llm_api_key,
-        model=settings.llm_model,
-        temperature=0,
-        max_retries=2,
+def _candidate_models() -> list[str]:
+    models = [settings.llm_model]
+    for item in (settings.llm_fallback_models or "").split(","):
+        item = item.strip()
+        if item and item not in models:
+            models.append(item)
+    return models
+
+
+def _extract_reply_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") == "text" and block.get("text"):
+                parts.append(str(block["text"]))
+        return "\n".join(parts).strip()
+    return str(content)
+
+
+def _is_google_gemini(model_name: str) -> bool:
+    return (
+        "generativelanguage.googleapis.com" in (settings.llm_base_url or "").lower()
+        or model_name.lower().startswith("gemini")
     )
+
+
+def _build_llm(model_name: str, with_tools: bool = True):
+    if _is_google_gemini(model_name):
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        clean_model = model_name.removeprefix("models/")
+        g_kwargs: dict = {
+            "model": clean_model,
+            "google_api_key": settings.llm_api_key,
+            "temperature": 0,
+            "timeout": 45.0,
+            "max_retries": 4,
+        }
+        if settings.llm_reasoning_effort:
+            g_kwargs["thinking_level"] = settings.llm_reasoning_effort
+        llm = ChatGoogleGenerativeAI(**g_kwargs)
+        return llm.bind_tools(BOUND_TOOLS) if with_tools else llm
+
+    kwargs: dict = {
+        "base_url": settings.llm_base_url,
+        "api_key": settings.llm_api_key,
+        "model": model_name,
+        "temperature": 0,
+        "timeout": 45.0,
+        "max_retries": 1,
+    }
+    if settings.llm_reasoning_effort:
+        kwargs["extra_body"] = {"reasoning_effort": settings.llm_reasoning_effort}
+    llm = ChatOpenAI(**kwargs)
     return llm.bind_tools(BOUND_TOOLS) if with_tools else llm
+
+
+def _get_llm(with_tools: bool = True):
+    models = _candidate_models()
+    primary = _build_llm(models[0], with_tools=with_tools)
+    if len(models) > 1:
+        fallbacks = [_build_llm(m, with_tools=with_tools) for m in models[1:]]
+        return primary.with_fallbacks(fallbacks)
+    return primary
+
+
+def _summarize_tool_step(name: str, args: dict, result: dict) -> str:
+    ok = bool(result.get("ok", False))
+    if name == "search_restaurants":
+        cnt = len(result.get("restaurants") or [])
+        q = args.get("cuisine") or args.get("query") or ""
+        label = f" ({q})" if q else ""
+        return f"Found {cnt} kitchen{'s' if cnt != 1 else ''}{label}" if ok else (result.get("error_code") or "Search blocked")
+    if name == "get_menu":
+        rname = (result.get("restaurant") or {}).get("name") or args.get("restaurant_id") or "kitchen"
+        cnt = len(result.get("dishes") or [])
+        return f"{rname} · {cnt} safe dishes" if ok else (result.get("error_code") or "Menu unavailable")
+    if name == "add_to_cart":
+        return f"Added to cart · ₹{result.get('total', '')}" if ok else (result.get("error_code") or "Blocked by safety rule")
+    if name == "preview_order":
+        return f"Locked preview · ₹{result.get('total', '')} (~{result.get('eta_minutes', 30)}m)" if ok else (result.get("error_code") or "Preview failed")
+    if name == "place_order":
+        return f"Placed {result.get('order_code', '')}" if ok else (result.get("error_code") or "Confirmation required")
+    if name == "view_cart":
+        return "Cart empty" if result.get("empty") else f"Cart total ₹{result.get('total', '')}"
+    if name == "track_order":
+        return f"Order {result.get('status', 'active')}" if ok else "Order not found"
+    if name == "cancel_order":
+        return "Order cancelled" if ok else (result.get("error_code") or "Cannot cancel")
+    return "Done" if ok else (result.get("error_code") or "Error")
+
+
+def _status_for_tool_calls(tool_calls: list[dict]) -> str:
+    names = [tc.get("name", "") for tc in tool_calls]
+    if "preview_order" in names:
+        return "Validating diet, allergens & locking order preview..."
+    if "add_to_cart" in names:
+        return "Verifying dish safety & updating cart..."
+    if "get_menu" in names:
+        return "Checking full kitchen menu..."
+    if "search_restaurants" in names:
+        return "Scanning verified city menus..."
+    if "track_order" in names:
+        return "Checking live order status..."
+    return "Working on your request..."
 
 
 class GenieState(TypedDict):
@@ -192,8 +292,8 @@ def mcp_tools_node(state: GenieState) -> dict:
                     "error_code": "USER_CONSENT_REQUIRED",
                     "message": "Genie cannot call place_order directly. Call preview_order and wait for the user's explicit 'yes'.",
                 }
-            elif name == "search_restaurants" and search_calls_so_far >= 3:
-                if search_calls_so_far == 3:
+            elif name == "search_restaurants" and search_calls_so_far >= 2:
+                if search_calls_so_far == 2:
                     t0 = time.perf_counter()
                     fallback = MCP_TOOL_FUNCTIONS["search_restaurants"]()
                     elapsed_ms = int((time.perf_counter() - t0) * 1000)
@@ -313,7 +413,7 @@ def _compile_graph():
 genie_graph = _compile_graph()
 
 
-def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_message: str) -> dict:
+def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_message: str, on_event=None) -> dict:
     """Executes one complete user turn with backend-driven consent before invoking LangGraph."""
     t0 = time.perf_counter()
 
@@ -426,22 +526,62 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
         lc_messages.append(HumanMessage(content=row.content) if row.role == "user" else AIMessage(content=row.content))
     lc_messages.append(HumanMessage(content=user_message))
 
+    def _emit(evt: str, payload: dict) -> None:
+        if on_event is not None:
+            on_event(evt, payload)
+
+    init_state = {
+        "messages": lc_messages,
+        "user_id": str(user_id),
+        "profile": {},
+        "cart": {},
+        "past_orders": [],
+        "tool_trace": [],
+        "tool_calls_count": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "preview_result": None,
+        "cart_changed": False,
+    }
+    final_state = dict(init_state)
+    emitted_trace = 0
+    _emit("status", {"text": "Loading your safety profile & cart..."})
+
     try:
-        final_state = genie_graph.invoke(
-            {
-                "messages": lc_messages,
-                "user_id": str(user_id),
-                "profile": {},
-                "cart": {},
-                "past_orders": [],
-                "tool_trace": [],
-                "tool_calls_count": 0,
-                "tokens_in": 0,
-                "tokens_out": 0,
-                "preview_result": None,
-                "cart_changed": False,
-            }
-        )
+        for mode, chunk in genie_graph.stream(init_state, stream_mode=["updates", "values"]):
+            if mode == "values":
+                final_state = chunk
+                continue
+            for node_name, delta in chunk.items():
+                if not isinstance(delta, dict):
+                    continue
+                if node_name == "load_context":
+                    city = (delta.get("profile") or {}).get("city") or "your city"
+                    _emit("status", {"text": f"Thinking through safe {city} options..."})
+                elif node_name == "agent":
+                    msgs_added = delta.get("messages") or []
+                    last_ai = msgs_added[-1] if msgs_added else None
+                    if isinstance(last_ai, AIMessage) and last_ai.tool_calls:
+                        _emit("status", {"text": _status_for_tool_calls(last_ai.tool_calls)})
+                    else:
+                        _emit("status", {"text": "Finalizing response..."})
+                elif node_name == "mcp_tools":
+                    trace_now = delta.get("tool_trace") or []
+                    for tc in trace_now[emitted_trace:]:
+                        summary = _summarize_tool_step(tc["tool"], tc.get("args") or {}, tc.get("result") or {})
+                        tc["summary"] = summary
+                        _emit(
+                            "tool_call",
+                            {
+                                "tool": tc["tool"],
+                                "args": tc.get("args") or {},
+                                "ok": tc.get("ok", False),
+                                "error_code": tc.get("error_code"),
+                                "ms": tc.get("ms", 0),
+                                "summary": summary,
+                            },
+                        )
+                    emitted_trace = len(trace_now)
     except Exception as e:
         err_s = str(e)
         print(f"[genie] LLM call failed ({type(e).__name__}): {err_s[:400]}", flush=True)
@@ -462,7 +602,7 @@ def run_genie_turn(db: Session, user_id: uuid.UUID, thread_id: uuid.UUID, user_m
         raise
 
     last_msg = final_state["messages"][-1]
-    reply_text = last_msg.content if isinstance(last_msg.content, str) else str(last_msg.content)
+    reply_text = _extract_reply_text(last_msg.content)
 
     # Extract up to 6 interactive dish cards prioritized by what Genie actually mentioned in its reply
     candidates_by_id: dict[str, dict] = {}

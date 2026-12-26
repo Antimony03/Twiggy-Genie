@@ -554,31 +554,33 @@ export default function App() {
       setListening(false);
       return;
     }
+    const baseText = chatInput.trim();
     const rec = new SR();
     rec.lang = voiceLang;
+    rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
-    let finalText = "";
+    let finalTranscript = "";
     rec.onstart = () => setListening(true);
     rec.onresult = (ev) => {
       let interim = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const t = ev.results[i][0].transcript;
-        if (ev.results[i].isFinal) finalText += t;
+        if (ev.results[i].isFinal) finalTranscript += t + " ";
         else interim += t;
       }
-      setChatInput((finalText || interim).trim());
+      const spoken = (finalTranscript + interim).replace(/\s+/g, " ").trim();
+      setChatInput(baseText ? `${baseText} ${spoken}`.trim() : spoken);
     };
-    rec.onerror = () => setListening(false);
+    rec.onerror = (ev) => {
+      if (ev.error !== "no-speech") setListening(false);
+    };
     rec.onend = () => {
       setListening(false);
-      if (finalText.trim() && sendMessageRef.current) {
-        sendMessageRef.current(finalText.trim());
-      }
     };
     recognitionRef.current = rec;
     rec.start();
-  }, [listening, voiceLang, showToast]);
+  }, [listening, voiceLang, chatInput, showToast]);
 
   const handleDemoLogin = useCallback(async (preset) => {
     setAuthBusy(true);
@@ -626,6 +628,8 @@ export default function App() {
       if (!msg || streaming) return;
 
       setDrawer("genie");
+      if (recognitionRef.current) { try { recognitionRef.current.stop(); } catch {} }
+      setListening(false);
       setChatInput("");
       setStreaming(true);
       setMessages((prev) => [
@@ -664,7 +668,14 @@ export default function App() {
             if (!dataStr) continue;
             const payload = JSON.parse(dataStr);
 
-            if (eventName === "tool_call") {
+            if (eventName === "status") {
+              setMessages((prev) => {
+                const copy = [...prev];
+                const last = copy[copy.length - 1];
+                if (last) copy[copy.length - 1] = { ...last, statusText: payload.text || "" };
+                return copy;
+              });
+            } else if (eventName === "tool_call") {
               setToolTrace((prev) => [{ ...payload, ts: new Date().toLocaleTimeString() }, ...prev].slice(0, 40));
               setMessages((prev) => {
                 const copy = [...prev];
@@ -702,6 +713,7 @@ export default function App() {
                 copy[copy.length - 1] = {
                   ...copy[copy.length - 1],
                   content: copy[copy.length - 1].content + payload.text,
+                  statusText: "",
                 };
                 return copy;
               });
@@ -2062,57 +2074,99 @@ export default function App() {
               </div>
             )}
 
-            {/* ── DRAWER 3: GENIE AI CHAT ── */}
+            {/* ── DRAWER 3: GENIE AI CHAT (Warm Editorial Concierge UI) ── */}
             {drawer === "genie" && (
-              <div className="flex flex-col h-full">
-                <div className="p-4 border-b border-neutral-800 flex items-center justify-between bg-[#141413] text-white">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-[#FF5A1F] flex items-center justify-center">
-                      <Icon.Sparkles className="w-4 h-4 text-white" />
+              <div className="flex flex-col h-full bg-[#FAF8F4]">
+                {/* Editorial Header */}
+                <div className="px-5 pt-4 pb-3.5 bg-white border-b border-stone-200/90 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#FF5A1F] to-[#D93F0B] flex items-center justify-center shadow-xs shrink-0">
+                        <Icon.Sparkles className="w-4 h-4 text-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h2 className="font-display text-[15px] font-black tracking-tight text-[#181512]">
+                            Twiggy Genie
+                          </h2>
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[9px] font-extrabold uppercase tracking-wider text-emerald-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            MCP Live
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-stone-500 truncate">
+                          Verified menus · Server-enforced guardrails
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h2 className="font-display text-sm font-extrabold">Twiggy Genie</h2>
-                      <p className="text-[11px] text-neutral-400">
-                        {profile?.city} · {profile?.diet?.toUpperCase()}
-                        {profile?.allergens?.length > 0 ? ` · No ${profile.allergens.join(", ")}` : ""}
-                        {weather?.temp_c !== undefined ? ` · ${weather.emoji} ${weather.temp_c}°C ${weather.condition}` : ""}
-                      </p>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setTtsEnabled((v) => !v)}
+                        title={ttsEnabled ? "Voice replies ON" : "Voice replies OFF"}
+                        className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                          ttsEnabled
+                            ? "bg-[#FFF1EB] border-[#FF5A1F]/40 text-[#FF5A1F]"
+                            : "bg-stone-100 border-transparent hover:bg-stone-200 text-stone-600"
+                        }`}
+                      >
+                        {ttsEnabled ? "🔊" : "🔇"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setThreadId(null);
+                          setMessages([
+                            {
+                              role: "assistant",
+                              content: "Fresh chat started! Tell me what you're craving in English or Hinglish.",
+                              tools: [],
+                              recommendations: [],
+                              preview: null,
+                            },
+                          ]);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-[11px] font-bold text-stone-700 transition"
+                      >
+                        New
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDrawer(null)}
+                        className="p-1.5 hover:bg-stone-100 text-stone-500 hover:text-stone-900 rounded-xl transition"
+                      >
+                        <Icon.X />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setTtsEnabled((v) => !v)}
-                      title={ttsEnabled ? "Voice replies ON" : "Voice replies OFF"}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-bold transition ${ttsEnabled ? "bg-[#FF5A1F] text-white" : "bg-white/10 hover:bg-white/20 text-neutral-200"}`}
-                    >
-                      {ttsEnabled ? "🔊" : "🔇"}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setThreadId(null);
-                        setMessages([
-                          {
-                            role: "assistant",
-                            content: "Fresh chat started! Tell me what you're craving.",
-                            tools: [],
-                            recommendations: [],
-                            preview: null,
-                          },
-                        ]);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold transition"
-                    >
-                      Reset
-                    </button>
-                    <button onClick={() => setDrawer(null)} className="p-1 hover:bg-white/10 rounded-lg transition">
-                      <Icon.X />
-                    </button>
+
+                  {/* Active Context Strip (City, Diet, Allergens, Live Weather) */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                    {profile?.city && (
+                      <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-700">
+                        📍 {profile.city}
+                      </span>
+                    )}
+                    {profile?.diet && (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/70 uppercase">
+                        {profile.diet}
+                      </span>
+                    )}
+                    {profile?.allergens?.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200/70">
+                        ✕ No {profile.allergens.join(", ")}
+                      </span>
+                    )}
+                    {weather?.temp_c !== undefined && (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/70">
+                        {weather.emoji} {weather.temp_c}°C {weather.condition}
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 {/* Chat Transcript */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#F7F7F5]">
+                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 bg-[#FAF8F4]">
                   {/* G2: Preference Memory — Proactive 'Your Usual' Card */}
                   {usuals.length > 0 && messages.length <= 2 && (
                     <div className="animate-msg bg-white rounded-2xl border border-orange-200/80 p-3.5 shadow-2xs space-y-2">
@@ -2120,85 +2174,110 @@ export default function App() {
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF5A1F]">
                           ★ Your Usual
                         </span>
-                        <span className="text-[10px] text-neutral-400 font-semibold">
+                        <span className="text-[10px] text-stone-400 font-semibold">
                           Ordered {usuals[0].order_count}× before
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-neutral-900 truncate">
+                          <div className="text-xs font-extrabold text-stone-900 truncate">
                             {usuals[0].name}
                           </div>
-                          <div className="text-[11px] text-neutral-500 truncate">
+                          <div className="text-[11px] text-stone-500 truncate">
                             {usuals[0].restaurant_name} · ₹{usuals[0].price}
                           </div>
                         </div>
                         <button
+                          type="button"
                           disabled={streaming}
                           onClick={() => sendMessage(`Order my usual ${usuals[0].name} from ${usuals[0].restaurant_name}`)}
-                          className="shrink-0 px-3 py-1.5 rounded-xl bg-[#141413] hover:bg-[#FF5A1F] text-white text-[11px] font-bold transition-colors"
+                          className="shrink-0 px-3 py-1.5 rounded-xl bg-[#181512] hover:bg-[#FF5A1F] text-white text-[11px] font-bold transition-colors"
                         >
                           Order usual →
                         </button>
                       </div>
                     </div>
                   )}
-                  {/* Quick Demo Prompts */}
+
+                  {/* Quick Starter Prompts */}
                   {messages.length <= 2 && (
-                    <div className="space-y-1.5">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
-                        Try asking Genie
+                    <div className="space-y-2">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 px-0.5">
+                        Quick Prompts
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="grid grid-cols-1 gap-1.5">
                         {[
-                          "Ek veg thali chahiye",
-                          weather ? `Something good for ${weather.condition.toLowerCase()} weather` : "What fits right now?",
-                          "Spicy dinner under ₹300",
-                          "I want prawn curry",
-                          "Order 10 paneer biryanis for office",
-                        ].map((prompt) => (
+                          { icon: "🍛", text: "Ek veg thali chahiye" },
+                          { icon: weather?.emoji || "✨", text: weather ? `Something good for ${weather.condition.toLowerCase()} weather` : "What fits right now?" },
+                          { icon: "🌶️", text: "Order something spicy under ₹300" },
+                          { icon: "🛡️", text: "I want prawn curry" },
+                          { icon: "📦", text: "Order 10 paneer biryanis for office" },
+                        ].map((item) => (
                           <button
-                            key={prompt}
+                            key={item.text}
                             type="button"
                             disabled={streaming}
-                            onClick={() => sendMessage(prompt)}
-                            className="px-2.5 py-1.5 rounded-full bg-white hover:bg-[#FFF2EC] border border-neutral-200 hover:border-[#FF5A1F]/50 text-[11px] font-semibold text-neutral-700 hover:text-[#FF5A1F] transition shadow-2xs"
+                            onClick={() => sendMessage(item.text)}
+                            className="w-full text-left px-3 py-2 rounded-xl bg-white hover:bg-[#FFF5F0] border border-stone-200/90 hover:border-[#FF5A1F]/50 text-xs font-semibold text-stone-700 hover:text-[#181512] transition flex items-center justify-between shadow-2xs"
                           >
-                            {prompt}
+                            <span className="flex items-center gap-2 truncate">
+                              <span>{item.icon}</span>
+                              <span className="truncate">{item.text}</span>
+                            </span>
+                            <span className="text-[11px] text-stone-400">↗</span>
                           </button>
                         ))}
                       </div>
                     </div>
                   )}
-                  {messages.map((m, i) => (
+
+                  {messages.map((m, i) => {
+                    const totalToolMs = (m.tools || []).reduce((acc, t) => acc + (t.ms || 0), 0);
+                    return (
                     <div
                       key={i}
                       className={`animate-msg flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
                     >
-                      {/* Inline compact MCP tool pills */}
+                      {/* Collapsible Human-Readable MCP Activity Trace */}
                       {m.role === "assistant" && m.tools?.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mb-1.5">
-                          {m.tools.map((t, tIdx) => (
-                            <span
-                              key={tIdx}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
-                                t.ok
-                                  ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                                  : "bg-red-50 border-red-200 text-red-700"
-                              }`}
-                            >
-                              <span>{t.ok ? "✓" : "✕"}</span>
-                              <span>{t.tool}</span>
-                              <span className="opacity-60">{t.ms}ms</span>
+                        <details className="mb-1.5 w-full max-w-[95%] group">
+                          <summary className="list-none cursor-pointer inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white border border-stone-200/90 hover:border-stone-300 text-[11px] font-semibold text-stone-600 shadow-2xs select-none">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            <span>
+                              {m.tools.length} verified MCP step{m.tools.length > 1 ? "s" : ""}
                             </span>
-                          ))}
-                        </div>
+                            <span className="text-stone-400 font-mono text-[10px]">
+                              {(totalToolMs / 1000).toFixed(2)}s
+                            </span>
+                            <span className="text-stone-400 text-[10px] group-open:rotate-180 transition-transform">▾</span>
+                          </summary>
+                          <div className="mt-1.5 rounded-xl bg-white border border-stone-200/90 divide-y divide-stone-100 overflow-hidden shadow-2xs">
+                            {m.tools.map((t, tIdx) => (
+                              <div key={tIdx} className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className={`font-bold ${t.ok ? "text-emerald-600" : "text-red-600"}`}>
+                                    {t.ok ? "✓" : "✕"}
+                                  </span>
+                                  <span className="font-mono text-[10px] font-bold text-stone-500 shrink-0">
+                                    {t.tool}
+                                  </span>
+                                  {t.summary && (
+                                    <span className="text-stone-700 font-medium truncate">
+                                      {t.summary}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] font-mono text-stone-400 shrink-0">{t.ms}ms</span>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
                       )}
 
                       {m.orderUpdate ? (
                         <div className="w-full bg-white rounded-2xl border border-emerald-200/90 p-3.5 shadow-2xs space-y-2 text-xs">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-extrabold text-neutral-900">
+                            <span className="font-extrabold text-stone-900">
                               🛵 Live Update · {m.orderUpdate.order_code}
                             </span>
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
@@ -2211,7 +2290,7 @@ export default function App() {
                               {m.orderUpdate.status.replaceAll("_", " ")}
                             </span>
                           </div>
-                          <div className="text-neutral-600 font-medium">
+                          <div className="text-stone-600 font-medium">
                             {m.orderUpdate.label} ({m.orderUpdate.restaurant_name})
                           </div>
                           <div className="grid grid-cols-5 gap-1 pt-0.5">
@@ -2222,7 +2301,7 @@ export default function App() {
                                 <div
                                   key={st}
                                   className={`h-1.5 rounded-full transition-all ${
-                                    active ? "bg-emerald-500" : "bg-neutral-200"
+                                    active ? "bg-emerald-500" : "bg-stone-200"
                                   }`}
                                 />
                               );
@@ -2231,22 +2310,22 @@ export default function App() {
                         </div>
                       ) : (
                       <div
-                        className={`max-w-[92%] rounded-2xl px-4 py-3 text-[13px] shadow-2xs ${
+                        className={`max-w-[94%] rounded-2xl px-4 py-3 text-[13px] leading-relaxed ${
                           m.role === "user"
-                            ? "bg-[#141413] text-white rounded-br-sm"
-                            : "bg-white border border-neutral-200/80 text-neutral-800 rounded-bl-sm"
+                            ? "bg-[#181512] text-white rounded-br-sm shadow-xs"
+                            : "bg-white border border-stone-200/90 text-stone-800 rounded-bl-sm shadow-2xs"
                         }`}
                       >
                         {m.content ? (
                           m.role === "assistant" ? <ChatMarkdown text={m.content} /> : m.content
                         ) : (
-                          <span className="inline-flex items-center gap-2 text-neutral-400 text-xs">
+                          <span className="inline-flex items-center gap-2.5 text-stone-500 text-xs font-medium">
                             <span className="flex gap-1">
                               <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] animate-bounce" />
                               <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] animate-bounce" style={{ animationDelay: "120ms" }} />
                               <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A1F] animate-bounce" style={{ animationDelay: "240ms" }} />
                             </span>
-                            <span>Searching safe menus...</span>
+                            <span>{m.statusText || "Scanning verified menus..."}</span>
                           </span>
                         )}
                       </div>
@@ -2368,10 +2447,11 @@ export default function App() {
                               <span>₹{m.preview.total}</span>
                             </div>
                             <button
+                              type="button"
                               onClick={() => openCheckout(m.preview)}
                               className="w-full mt-1 py-2.5 rounded-xl bg-[#FF5A1F] hover:bg-[#E04810] text-white font-extrabold text-xs transition active:scale-[0.98]"
                             >
-                              Review &amp; Checkout →
+                              Review &amp; Pay at Checkout →
                             </button>
                           </div>
                         </div>
@@ -2394,7 +2474,7 @@ export default function App() {
                       {/* Telemetry footer */}
                       {m.role === "assistant" && m.meta && (
                         <div className="mt-1.5 text-[10px] font-medium text-neutral-400 flex items-center gap-1.5 px-1">
-                          <span>{m.tools?.length || 0} tool calls</span>
+                          <span>{m.tools?.length || 0} tool call{(m.tools?.length || 0) === 1 ? "" : "s"}</span>
                           <span>·</span>
                           <span>{(m.meta.latency_ms / 1000).toFixed(1)}s</span>
                           {(m.meta.tokens_in + m.meta.tokens_out) > 0 && (
@@ -2406,56 +2486,74 @@ export default function App() {
                         </div>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                   <div ref={chatEndRef} />
                 </div>
 
 
 
-                {/* Composer with Voice In (EN/HI) */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    sendMessage();
-                  }}
-                  className="p-3 bg-white border-t border-neutral-200 flex items-center gap-1.5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setVoiceLang((l) => (l === "en-IN" ? "hi-IN" : "en-IN"))}
-                    title="Switch voice language (English India / Hindi-Hinglish)"
-                    className="px-2 py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-[10px] font-extrabold text-neutral-700 transition shrink-0"
+                {/* Composer with Manual-Send Voice Dictation (EN/HI) */}
+                <div className="p-3 bg-white border-t border-stone-200/90 space-y-2">
+                  {listening && (
+                    <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-red-700">
+                      <span className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                        Listening ({voiceLang === "en-IN" ? "EN" : "HI"}) — pause freely, edit text, then press Send
+                      </span>
+                      <button
+                        type="button"
+                        onClick={toggleVoiceInput}
+                        className="font-extrabold underline"
+                      >
+                        Stop
+                      </button>
+                    </div>
+                  )}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      sendMessage();
+                    }}
+                    className="flex items-center gap-1.5 bg-[#F6F4EF] border border-stone-200/90 focus-within:border-[#FF5A1F] focus-within:bg-white rounded-2xl p-1.5 transition"
                   >
-                    {voiceLang === "en-IN" ? "EN" : "HI"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={streaming}
-                    onClick={toggleVoiceInput}
-                    title={listening ? "Stop listening" : "Speak to Genie"}
-                    className={`px-2.5 py-2.5 rounded-xl text-xs font-bold transition shrink-0 ${
-                      listening
-                        ? "bg-red-500 text-white animate-pulse"
-                        : "bg-neutral-100 hover:bg-[#FFF2EC] text-neutral-700 hover:text-[#FF5A1F]"
-                    }`}
-                  >
-                    🎤
-                  </button>
-                  <input
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    disabled={streaming}
-                    placeholder={listening ? "Listening..." : "Ask Genie (English or Hinglish)..."}
-                    className="flex-1 min-w-0 bg-neutral-100 focus:bg-white border border-transparent focus:border-[#FF5A1F] rounded-xl px-3 py-2.5 text-sm focus:outline-none transition"
-                  />
-                  <button
-                    type="submit"
-                    disabled={streaming || !chatInput.trim()}
-                    className="px-3.5 py-2.5 rounded-xl bg-[#141413] hover:bg-[#FF5A1F] disabled:opacity-40 text-white text-xs font-extrabold transition-colors shrink-0"
-                  >
-                    {streaming ? "..." : "Send"}
-                  </button>
-                </form>
+                    <button
+                      type="button"
+                      onClick={() => setVoiceLang((l) => (l === "en-IN" ? "hi-IN" : "en-IN"))}
+                      title="Switch dictation language (English India / Hindi-Hinglish)"
+                      className="px-2 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-200/80 text-[10px] font-extrabold text-stone-700 transition shrink-0"
+                    >
+                      {voiceLang === "en-IN" ? "EN" : "HI"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={streaming}
+                      onClick={toggleVoiceInput}
+                      title={listening ? "Stop dictating" : "Dictate to input (manual send)"}
+                      className={`px-2.5 py-2 rounded-xl text-xs font-bold transition shrink-0 ${
+                        listening
+                          ? "bg-red-500 text-white animate-pulse"
+                          : "bg-white hover:bg-[#FFF2EC] border border-stone-200/80 text-stone-700 hover:text-[#FF5A1F]"
+                      }`}
+                    >
+                      🎤
+                    </button>
+                    <input
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      disabled={streaming}
+                      placeholder={listening ? "Speak now — won't auto-send..." : "Ask Genie in English or Hinglish..."}
+                      className="flex-1 min-w-0 bg-transparent px-2 py-1.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={streaming || !chatInput.trim()}
+                      className="px-4 py-2 rounded-xl bg-[#181512] hover:bg-[#FF5A1F] disabled:opacity-35 text-white text-xs font-extrabold transition-colors shrink-0"
+                    >
+                      {streaming ? "..." : "Send"}
+                    </button>
+                  </form>
+                </div>
               </div>
             )}
 

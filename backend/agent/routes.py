@@ -43,42 +43,76 @@ async def chat_stream(
     req: ChatRequest,
     user: User = Depends(get_current_user),
 ):
-    """SSE endpoint streaming tool traces (G1), live cart updates, order receipts, and reply chunks."""
+    """Real-time SSE endpoint streaming live status, MCP tool traces (G1), cart updates, previews, and reply chunks."""
     tid = uuid.UUID(req.thread_id) if req.thread_id else uuid.uuid4()
 
     async def event_gen():
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[tuple[str, dict] | None] = asyncio.Queue()
+
+        def emit(event: str, data: dict) -> None:
+            loop.call_soon_threadsafe(queue.put_nowait, (event, data))
+
         def _exec():
-            with SessionLocal() as db:
-                return run_genie_turn(db, user.id, tid, req.message)
+            try:
+                with SessionLocal() as db:
+                    res = run_genie_turn(db, user.id, tid, req.message, on_event=emit)
+                emit("_complete", res)
+            except Exception as e:
+                emit("error", {"message": str(e)})
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)
+
+        worker = asyncio.create_task(asyncio.to_thread(_exec))
+        result = None
+        emitted_tools = 0
 
         try:
-            result = await asyncio.to_thread(_exec)
-        except Exception as e:
-            yield _sse("error", {"message": str(e)})
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                ev, data = item
+                if ev == "_complete":
+                    result = data
+                    continue
+                if ev == "tool_call":
+                    emitted_tools += 1
+                yield _sse(ev, data)
+        finally:
+            await worker
+
+        if not result:
             return
 
-        # 1. Stream tool-call trace cards (G1)
-        for tc in result["tool_trace"]:
-            yield _sse("tool_call", {"tool": tc["tool"], "args": tc["args"], "ok": tc["ok"], "error_code": tc.get("error_code"), "ms": tc["ms"]})
+        if emitted_tools == 0:
+            for tc in result.get("tool_trace") or []:
+                yield _sse(
+                    "tool_call",
+                    {
+                        "tool": tc["tool"],
+                        "args": tc["args"],
+                        "ok": tc["ok"],
+                        "error_code": tc.get("error_code"),
+                        "ms": tc["ms"],
+                        "summary": tc.get("summary") or ("Order placed" if tc.get("ok") else (tc.get("error_code") or "")),
+                    },
+                )
 
-        # 2. Stream updated cart snapshot & locked preview card
         if result.get("cart"):
             yield _sse("cart_update", result["cart"])
         if result.get("preview"):
             yield _sse("preview_ready", result["preview"])
         if result.get("recommendations"):
             yield _sse("recommendations", {"items": result["recommendations"]})
-
-        # 3. Stream placed order receipt (triggers G3 live tracker in UI)
         if result.get("order"):
             yield _sse("order_placed", result["order"])
 
-        # 4. Stream reply tokens cleanly
-        words = result["reply"].split(" ")
+        words = (result.get("reply") or "").split(" ")
         for i in range(0, len(words), 4):
             chunk = " ".join(words[i : i + 4]) + (" " if i + 4 < len(words) else "")
             yield _sse("token", {"text": chunk})
-            await asyncio.sleep(0.015)
+            await asyncio.sleep(0.012)
 
         yield _sse(
             "done",
